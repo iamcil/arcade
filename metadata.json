@@ -1,0 +1,5 @@
+{
+  "name": "Arcade",
+  "description": "A minimal monochrome Paper & Ink arcade featuring Minesweeper, 2048, Sudoku, Tetris, and Snake.",
+  "requestFramePermissions": []
+}

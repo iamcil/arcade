@@ -1,0 +1,300 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Surfaces & Backgrounds */
+  --bg-canvas: #ffffff;
+  --bg-sidebar: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f5f5f5;
+  --bg-subtle-soft: rgba(245, 245, 245, 0.8);
+  --bg-faint: rgba(250, 250, 250, 0.5);
+  --bg-muted: #f5f5f5;
+  --bg-hover: #f5f5f5;
+  --bg-hover-strong: rgba(229, 229, 229, 0.7);
+  --bg-elevated: #ffffff;
+  --bg-surface-glass: rgba(255, 255, 255, 0.95);
+  --bg-banner-pill: rgba(255, 255, 255, 0.9);
+  --bg-backdrop: rgba(0, 0, 0, 0.35);
+
+  /* Borders */
+  --border-default: #e5e5e5;
+  --border-subtle: rgba(229, 229, 229, 0.7);
+  --border-strong: #d4d4d4;
+  --border-focus: #171717;
+
+  /* Typography Colors */
+  --text-strong: #171717;
+  --text-primary: #171717;
+  --text-secondary: #404040;
+  --text-muted: #525252;
+  --text-subtle: #737373;
+  --text-faint: #a3a3a3;
+  --text-dim: #d4d4d4;
+
+  /* Primary Accent & Semantic Danger Colors */
+  --accent-bg: #171717;
+  --accent-hover: #262626;
+  --accent-fg: #ffffff;
+  --danger-bg: rgba(255, 241, 242, 0.9);
+  --danger-bg-soft: rgba(255, 241, 242, 0.65);
+  --danger-bg-hover: #ffe4e6;
+  --danger-border: rgba(254, 205, 211, 0.8);
+  --danger-text: #881337;
+  --danger-text-muted: #be123c;
+  --danger-icon: #be123c;
+
+  /* Minesweeper Number Progression */
+  --mine-1: #525252;
+  --mine-2: #15803d;
+  --mine-3: #b45309;
+  --mine-4: #c2410c;
+  --mine-5: #be123c;
+  --mine-6: #9f1239;
+  --mine-7: #881337;
+
+  /* Layout & Radii */
+  --titlebar-height: 2rem;
+  --sidebar-width: 16.25rem;
+  --space-page-x: 1.5rem;
+  --space-page-x-lg: 2rem;
+  --space-card: 1.5rem;
+  --space-section: 2rem;
+
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+}
+
+.dark {
+  /* Surfaces & Backgrounds */
+  --bg-canvas: #0a0a0a;
+  --bg-sidebar: #0f0f0f;
+  --bg-surface: #121212;
+  --bg-subtle: #141414;
+  --bg-subtle-soft: #141414;
+  --bg-faint: #0f0f0f;
+  --bg-muted: #181818;
+  --bg-hover: #1f1f1f;
+  --bg-hover-strong: #1f1f1f;
+  --bg-elevated: #242424;
+  --bg-surface-glass: rgba(20, 20, 20, 0.95);
+  --bg-banner-pill: rgba(10, 10, 10, 0.9);
+  --bg-backdrop: rgba(0, 0, 0, 0.65);
+
+  /* Borders */
+  --border-default: #262626;
+  --border-subtle: rgba(38, 38, 38, 0.7);
+  --border-strong: #404040;
+  --border-focus: #d4d4d4;
+
+  /* Typography Colors */
+  --text-strong: #ffffff;
+  --text-primary: #f5f5f5;
+  --text-secondary: #d4d4d4;
+  --text-muted: #a3a3a3;
+  --text-subtle: #a3a3a3;
+  --text-faint: #737373;
+  --text-dim: #525252;
+
+  /* Primary Accent & Semantic Danger Colors */
+  --accent-bg: #ffffff;
+  --accent-hover: #e5e5e5;
+  --accent-fg: #0a0a0a;
+  --danger-bg: rgba(76, 5, 25, 0.45);
+  --danger-bg-soft: rgba(76, 5, 25, 0.3);
+  --danger-bg-hover: rgba(76, 5, 25, 0.6);
+  --danger-border: rgba(159, 18, 57, 0.6);
+  --danger-text: #ffe4e6;
+  --danger-text-muted: #fda4af;
+  --danger-icon: #fda4af;
+
+  /* Minesweeper Number Progression */
+  --mine-1: #a3a3a3;
+  --mine-2: #4ade80;
+  --mine-3: #fbbf24;
+  --mine-4: #fb923c;
+  --mine-5: #fb7185;
+  --mine-6: #fda4af;
+  --mine-7: #fecdd3;
+}
+
+@theme inline {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --text-2xs: 0.6875rem;
+
+  --color-canvas: var(--bg-canvas);
+  --color-sidebar: var(--bg-sidebar);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-subtle-soft: var(--bg-subtle-soft);
+  --color-faint: var(--bg-faint);
+  --color-muted: var(--bg-muted);
+  --color-hover: var(--bg-hover);
+  --color-hover-strong: var(--bg-hover-strong);
+  --color-elevated: var(--bg-elevated);
+  --color-surface-glass: var(--bg-surface-glass);
+  --color-banner-pill: var(--bg-banner-pill);
+  --color-backdrop: var(--bg-backdrop);
+
+  --color-line: var(--border-default);
+  --color-line-subtle: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-line-focus: var(--border-focus);
+
+  --color-ink-strong: var(--text-strong);
+  --color-ink-primary: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-ink-subtle: var(--text-subtle);
+  --color-ink-faint: var(--text-faint);
+  --color-ink-dim: var(--text-dim);
+
+  --color-accent: var(--accent-bg);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+
+  --color-danger: var(--danger-bg);
+  --color-danger-soft: var(--danger-bg-soft);
+  --color-danger-hover: var(--danger-bg-hover);
+  --color-danger-line: var(--danger-border);
+  --color-danger-ink: var(--danger-text);
+  --color-danger-muted: var(--danger-text-muted);
+  --color-danger-icon: var(--danger-icon);
+
+  --color-mine-1: var(--mine-1);
+  --color-mine-2: var(--mine-2);
+  --color-mine-3: var(--mine-3);
+  --color-mine-4: var(--mine-4);
+  --color-mine-5: var(--mine-5);
+  --color-mine-6: var(--mine-6);
+  --color-mine-7: var(--mine-7);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    margin: 0;
+    padding: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle architectural scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Sync number inputs with monochrome UI */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Monochrome range slider synced with theme tokens */
+input[type='range'].arcade-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--border-default);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].arcade-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--accent-bg);
+  border: 1px solid var(--border-default);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+input[type='range'].arcade-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type='range'].arcade-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--accent-bg);
+  border: 1px solid var(--border-default);
+  cursor: pointer;
+}
+
+@keyframes card-enter {
+  from {
+    opacity: 0.72;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-enter {
+  animation: card-enter 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+
