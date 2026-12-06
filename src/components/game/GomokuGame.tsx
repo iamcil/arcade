@@ -433,13 +433,13 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <SelectDropdown
               value={difficulty}
               options={difficultyOptions}
               onChange={(nextDiff) => startNewRound(playerStone, nextDiff)}
               ariaLabel="Select Gomoku AI difficulty"
-              className="w-28"
+              className="w-24 sm:w-28"
             />
 
             <button
@@ -581,8 +581,8 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
                     fill="transparent"
                     className={
                       stone === 0 && result.winner === null && !isAiTurn
-                        ? 'cursor-pointer'
-                        : 'cursor-default'
+                        ? 'cursor-pointer touch-manipulation'
+                        : 'cursor-default touch-manipulation'
                     }
                     onMouseEnter={() => setHoverCell({ r, c })}
                     onClick={() => handleIntersectionClick(r, c)}

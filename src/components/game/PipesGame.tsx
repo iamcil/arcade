@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Footprints, Pause, Play, RotateCcw, Timer } from 'lucide-react';
+import { Footprints, Pause, Play, RotateCcw, RotateCw, Timer, Undo2 } from 'lucide-react';
 import { loadGameSession, saveGameSession } from '../../lib/gameSessions';
 import { playRevealSound, playWinSound } from '../../lib/sound';
 import { IconButton } from '../ui/IconButton';
@@ -234,6 +234,7 @@ export function PipesGame({ hideStats, fullscreen }: PipesGameProps) {
     saved && !saved.solved && saved.moves > 0 ? true : false
   );
   const [endModalOpen, setEndModalOpen] = useState<boolean>(saved?.solved ?? false);
+  const [rotateDir, setRotateDir] = useState<'cw' | 'ccw'>('cw');
 
   const latestRef = useRef<PipesSession>({
     size,
@@ -378,14 +379,33 @@ export function PipesGame({ hideStats, fullscreen }: PipesGameProps) {
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <SelectDropdown
               value={size}
               options={sizeOptions}
               onChange={startNewPuzzle}
               ariaLabel="Select Pipes grid size"
-              className="w-24"
+              className="w-20 sm:w-24"
             />
+
+            <IconButton
+              variant={rotateDir === 'ccw' ? 'solid' : 'outline'}
+              size="lg"
+              label={
+                rotateDir === 'ccw'
+                  ? 'Clockwise tap mode'
+                  : 'Counter-clockwise tap mode'
+              }
+              onClick={() =>
+                setRotateDir((d) => (d === 'cw' ? 'ccw' : 'cw'))
+              }
+            >
+              {rotateDir === 'ccw' ? (
+                <Undo2 className="h-4 w-4" strokeWidth={1.75} />
+              ) : (
+                <RotateCw className="h-4 w-4" strokeWidth={1.75} />
+              )}
+            </IconButton>
 
             {moves > 0 && !solved && (
               <IconButton
@@ -436,13 +456,13 @@ export function PipesGame({ hideStats, fullscreen }: PipesGameProps) {
               <button
                 key={`${r}-${c}`}
                 type="button"
-                onClick={() => rotateTile(r, c, 1)}
+                onClick={() => rotateTile(r, c, rotateDir === 'ccw' ? -1 : 1)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   rotateTile(r, c, -1);
                 }}
                 aria-label={`Pipe tile ${r + 1},${c + 1}`}
-                className={`relative flex items-center justify-center cursor-pointer transition-colors duration-100 ${borderClasses} ${
+                className={`relative flex items-center justify-center cursor-pointer touch-manipulation transition-colors duration-100 ${borderClasses} ${
                   isLoop
                     ? 'bg-danger text-danger-icon'
                     : isPowered

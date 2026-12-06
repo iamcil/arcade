@@ -227,7 +227,7 @@ export function App() {
     ARCADE_GAMES.find((g) => g.id === activeGame) ?? ARCADE_GAMES[0];
 
   return (
-    <div className="min-h-screen w-full bg-canvas text-ink-primary flex items-center justify-center p-3 sm:p-8 lg:p-12 relative">
+    <div className="min-h-[100dvh] w-full bg-canvas text-ink-primary flex items-center justify-center p-3 sm:p-8 lg:p-12 relative">
       {fullscreen && (
         <div className="fixed top-4 right-4 z-30">
           <IconButton
@@ -241,9 +241,9 @@ export function App() {
         </div>
       )}
 
-      <div className="w-full max-w-4xl mx-auto flex flex-col gap-5 sm:gap-7">
+      <div className="w-full max-w-4xl mx-auto flex flex-col gap-4 sm:gap-7">
         {!fullscreen && (
-          <header className="flex items-center justify-between gap-3">
+          <header className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">
             <SelectDropdown
               value={activeGame}
               options={ARCADE_GAMES.map((g) => ({
@@ -254,12 +254,12 @@ export function App() {
               onChange={setActiveGame}
               ariaLabel="Select game"
               align="left"
-              className="w-48 sm:w-56"
+              className="min-w-0 flex-1 max-w-44 sm:max-w-56"
               menuClassName="w-60"
             />
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Hover-expanding volume control */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* Hover-expanding volume control on desktop, tap-mute on mobile */}
               <div className="group flex items-center h-8 px-2 rounded-lg border border-line bg-surface hover:bg-hover transition-colors duration-150">
                 <button
                   type="button"
@@ -281,7 +281,7 @@ export function App() {
                   value={Math.round(volume * 100)}
                   onChange={(e) => setVolume(Number(e.target.value) / 100)}
                   aria-label="Sound effects volume"
-                  className="arcade-slider w-0 opacity-0 ml-0 pointer-events-none group-hover:w-20 group-hover:opacity-100 group-hover:ml-2 group-hover:pointer-events-auto group-focus-within:w-20 group-focus-within:opacity-100 group-focus-within:ml-2 group-focus-within:pointer-events-auto transition-all duration-200"
+                  className="hidden sm:block arcade-slider w-0 opacity-0 ml-0 pointer-events-none group-hover:w-20 group-hover:opacity-100 group-hover:ml-2 group-hover:pointer-events-auto group-focus-within:w-20 group-focus-within:opacity-100 group-focus-within:ml-2 group-focus-within:pointer-events-auto transition-all duration-200"
                 />
               </div>
 

@@ -180,7 +180,7 @@ export function ReflexGame({
           e.preventDefault();
           handlePadTrigger();
         }}
-        className={`w-full h-[290px] rounded-xl border flex flex-col items-center justify-center gap-3 p-6 select-none transition-colors duration-75 cursor-pointer ${
+        className={`w-full h-[260px] sm:h-[290px] rounded-xl border flex flex-col items-center justify-center gap-3 p-6 select-none touch-manipulation transition-colors duration-75 cursor-pointer ${
           phase === 'ready'
             ? 'bg-accent text-accent-fg border-transparent'
             : phase === 'early'

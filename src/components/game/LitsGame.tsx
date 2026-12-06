@@ -638,6 +638,9 @@ export function LitsGame({ hideStats, fullscreen }: LitsGameProps) {
   ) => {
     if (solved || paused) return;
     e.preventDefault();
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     const isRight = e.button === 2;
     const desired: LitsMark =
       isRight || tool === 'cross'
@@ -649,6 +652,19 @@ export function LitsGame({ hideStats, fullscreen }: LitsGameProps) {
           : 1;
     dragMarkRef.current = desired;
     applyMark(r, c, desired);
+  };
+
+  const handleGridPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragMarkRef.current === null || solved || paused) return;
+    const target = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>('[data-cell-r][data-cell-c]');
+    if (!target) return;
+    const r = Number(target.dataset.cellR);
+    const c = Number(target.dataset.cellC);
+    if (!Number.isNaN(r) && !Number.isNaN(c)) {
+      applyMark(r, c, dragMarkRef.current);
+    }
   };
 
   useEffect(() => {
@@ -780,6 +796,7 @@ export function LitsGame({ hideStats, fullscreen }: LitsGameProps) {
           gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${n}, minmax(0, 1fr))`,
         }}
+        onPointerMove={handleGridPointerMove}
         onContextMenu={(e) => e.preventDefault()}
       >
         {regions.map((row, r) =>
@@ -818,6 +835,8 @@ export function LitsGame({ hideStats, fullscreen }: LitsGameProps) {
               <button
                 key={`${r}-${c}`}
                 type="button"
+                data-cell-r={r}
+                data-cell-c={c}
                 onPointerDown={(e) => handlePointerDown(r, c, e)}
                 onPointerEnter={() => {
                   if (dragMarkRef.current !== null) {

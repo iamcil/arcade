@@ -655,8 +655,8 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
                   x2={x2}
                   y2={y2}
                   stroke="transparent"
-                  strokeWidth="22"
-                  className="cursor-pointer"
+                  strokeWidth="26"
+                  className="cursor-pointer touch-manipulation"
                   onClick={() => {
                     setSelectedId(null);
                     cycleEdge(edge, false);
@@ -686,7 +686,7 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
               <g
                 key={isl.id}
                 onClick={() => handleIslandClick(isl.id)}
-                className="cursor-pointer"
+                className="cursor-pointer touch-manipulation"
               >
                 <circle
                   cx={cx}

@@ -34,7 +34,7 @@ export function SelectDropdown<T extends string>({
 
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
@@ -45,10 +45,10 @@ export function SelectDropdown<T extends string>({
         setOpen(false);
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [open]);
@@ -63,7 +63,7 @@ export function SelectDropdown<T extends string>({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
-        className="h-9 px-3 w-full inline-flex items-center justify-between gap-3 rounded-lg bg-surface border border-line hover:border-line-strong text-sm text-ink-primary transition-colors duration-150 cursor-pointer whitespace-nowrap"
+        className="h-9 px-2.5 sm:px-3 w-full inline-flex items-center justify-between gap-2 sm:gap-3 rounded-lg bg-surface border border-line hover:border-line-strong text-sm text-ink-primary transition-colors duration-150 cursor-pointer whitespace-nowrap"
       >
         <span className="truncate">{selectedOption?.label}</span>
         <ChevronDown
@@ -78,7 +78,7 @@ export function SelectDropdown<T extends string>({
         <ul
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-1.5 min-w-full w-52 max-h-[70vh] overflow-y-auto z-40 rounded-lg bg-surface-glass backdrop-blur-md border border-line p-1 ${menuClassName}`}
+          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-1.5 min-w-full w-52 max-w-[calc(100vw-1.5rem)] max-h-[70dvh] overflow-y-auto z-40 rounded-lg bg-surface-glass backdrop-blur-md border border-line p-1 ${menuClassName}`}
         >
           {options.map((opt, idx) => {
             const active = opt.value === value;

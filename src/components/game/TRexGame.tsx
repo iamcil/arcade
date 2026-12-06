@@ -547,15 +547,20 @@ export function TRexGame({
           variant="outline"
           size="lg"
           label="Duck"
-          onPointerDown={() => {
+          onPointerDown={(e) => {
+            e.preventDefault();
             gameRef.current.ducking = true;
           }}
           onPointerUp={() => {
             gameRef.current.ducking = false;
           }}
+          onPointerCancel={() => {
+            gameRef.current.ducking = false;
+          }}
           onPointerLeave={() => {
             gameRef.current.ducking = false;
           }}
+          className="touch-none select-none"
         >
           <ArrowDown className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
@@ -563,7 +568,11 @@ export function TRexGame({
           variant="solid"
           size="lg"
           label="Jump"
-          onPointerDown={requestJump}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            requestJump();
+          }}
+          className="touch-none select-none"
         >
           <ArrowUp className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>

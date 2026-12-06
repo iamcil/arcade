@@ -245,6 +245,9 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
   ) => {
     if (solved || paused) return;
     e.preventDefault();
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     const isRight = e.button === 2;
     const desired: CellMark = isRight
       ? board[r][c] === 2
@@ -264,6 +267,19 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
   const handleCellPointerEnter = (r: number, c: number) => {
     if (dragMarkRef.current === null || solved || paused) return;
     applyMark(r, c, dragMarkRef.current);
+  };
+
+  const handleGridPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragMarkRef.current === null || solved || paused) return;
+    const target = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>('[data-cell-r][data-cell-c]');
+    if (!target) return;
+    const r = Number(target.dataset.cellR);
+    const c = Number(target.dataset.cellC);
+    if (!Number.isNaN(r) && !Number.isNaN(c)) {
+      applyMark(r, c, dragMarkRef.current);
+    }
   };
 
   useEffect(() => {
@@ -313,7 +329,7 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
       ? 'w-11 h-11 sm:w-12 sm:h-12'
       : n === 10
         ? 'w-7 h-7 sm:w-8 sm:h-8'
-        : 'w-5 h-5 sm:w-[22px] sm:h-[22px]';
+        : 'w-[17px] h-[17px] sm:w-[22px] sm:h-[22px]';
 
   const clueTextClass =
     n === 5
@@ -457,6 +473,7 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
             style={{
               gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`,
             }}
+            onPointerMove={handleGridPointerMove}
           >
             {board.map((row, r) =>
               row.map((val, c) => {
@@ -477,6 +494,8 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
                   <button
                     key={`${r}-${c}`}
                     type="button"
+                    data-cell-r={r}
+                    data-cell-c={c}
                     onPointerDown={(e) => handleCellPointerDown(r, c, e)}
                     onPointerEnter={() => handleCellPointerEnter(r, c)}
                     aria-label={`Row ${r + 1} Col ${c + 1}`}
@@ -488,7 +507,7 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
                   >
                     {val === 2 && (
                       <X
-                        className={n === 15 ? 'w-3 h-3' : 'w-3.5 h-3.5'}
+                        className={n === 15 ? 'w-2.5 h-2.5 sm:w-3 sm:h-3' : 'w-3.5 h-3.5'}
                         strokeWidth={2}
                       />
                     )}

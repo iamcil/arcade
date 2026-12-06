@@ -455,13 +455,13 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <SelectDropdown
               value={difficulty}
               options={difficultyOptions}
               onChange={(nextDiff) => startNewRound(playerDisc, nextDiff)}
               ariaLabel="Select Connect Four AI difficulty"
-              className="w-28"
+              className="w-24 sm:w-28"
             />
 
             <button

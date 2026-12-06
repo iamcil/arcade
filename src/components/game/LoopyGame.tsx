@@ -594,8 +594,8 @@ export function LoopyGame({ hideStats, fullscreen }: LoopyGameProps) {
                     x2={x2 - 5}
                     y2={y}
                     stroke="transparent"
-                    strokeWidth="20"
-                    className="cursor-pointer"
+                    strokeWidth="24"
+                    className="cursor-pointer touch-manipulation"
                     onClick={() => toggleEdge('h', r, c, false)}
                     onContextMenu={(e) => {
                       e.preventDefault();
@@ -645,8 +645,8 @@ export function LoopyGame({ hideStats, fullscreen }: LoopyGameProps) {
                     x2={x}
                     y2={y2 - 5}
                     stroke="transparent"
-                    strokeWidth="20"
-                    className="cursor-pointer"
+                    strokeWidth="24"
+                    className="cursor-pointer touch-manipulation"
                     onClick={() => toggleEdge('v', r, c, false)}
                     onContextMenu={(e) => {
                       e.preventDefault();

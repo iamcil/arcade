@@ -329,8 +329,8 @@ export function SudokuGame({ hideStats, fullscreen }: SudokuGameProps) {
         </div>
       )}
 
-      <div className="w-full flex flex-col md:flex-row items-center justify-center gap-5">
-        <div className="relative w-full max-w-[340px] sm:max-w-[360px] aspect-square bg-surface border border-line-strong rounded-lg overflow-hidden grid grid-cols-9 grid-rows-9 select-none">
+      <div className="w-full flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5">
+        <div className="relative w-full max-w-[320px] sm:max-w-[360px] aspect-square bg-surface border border-line-strong rounded-lg overflow-hidden grid grid-cols-9 grid-rows-9 select-none">
           {board.map((row, r) =>
             row.map((val, c) => {
               const isGiven = puzzle[r][c] !== 0;

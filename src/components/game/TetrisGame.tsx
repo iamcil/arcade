@@ -7,6 +7,7 @@ import {
   ChevronsDown,
   Pause,
   Play,
+  Repeat2,
   RotateCcw,
 } from 'lucide-react';
 import { loadGameSession, saveGameSession } from '../../lib/gameSessions';
@@ -97,7 +98,7 @@ function loadInitialSnapshot(): TetrisSnapshot {
 function MiniPiecePreview({ type }: { type: TetrominoType | null }) {
   const shape = type ? SHAPES[type] : null;
   return (
-    <div className="h-14 w-full bg-subtle border border-line-subtle rounded-lg flex items-center justify-center p-2">
+    <div className="h-10 sm:h-14 w-full bg-subtle border border-line-subtle rounded-lg flex items-center justify-center p-1 sm:p-2">
       {shape && type ? (
         <div
           className="grid gap-0.5"
@@ -107,7 +108,7 @@ function MiniPiecePreview({ type }: { type: TetrominoType | null }) {
             row.map((val, c) => (
               <div
                 key={`${r}-${c}`}
-                className={`w-2.5 h-2.5 rounded-[2px] ${
+                className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-[2px] ${
                   val ? getPieceFillClass(type) : 'bg-transparent'
                 }`}
               />
@@ -130,6 +131,39 @@ export function TetrisGame({
   const stateRef = useRef<TetrisSnapshot>(loadInitialSnapshot());
   const [, setVersion] = useState(0);
   const [endModalOpen, setEndModalOpen] = useState(() => stateRef.current.status === 'over');
+  const repeatTimerRef = useRef<{ timeout: number | null; interval: number | null }>({
+    timeout: null,
+    interval: null,
+  });
+  const boardTouchRef = useRef<{
+    startX: number;
+    startY: number;
+    lastStepX: number;
+    lastStepY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const clearRepeat = useCallback(() => {
+    if (repeatTimerRef.current.timeout !== null) {
+      window.clearTimeout(repeatTimerRef.current.timeout);
+      repeatTimerRef.current.timeout = null;
+    }
+    if (repeatTimerRef.current.interval !== null) {
+      window.clearInterval(repeatTimerRef.current.interval);
+      repeatTimerRef.current.interval = null;
+    }
+  }, []);
+
+  const startRepeat = useCallback(
+    (action: () => void) => {
+      clearRepeat();
+      action();
+      repeatTimerRef.current.timeout = window.setTimeout(() => {
+        repeatTimerRef.current.interval = window.setInterval(action, 65);
+      }, 170);
+    },
+    [clearRepeat]
+  );
 
   const persist = useCallback((pauseIfPlaying = false) => {
     const s = stateRef.current;
@@ -145,8 +179,11 @@ export function TetrisGame({
   }, [persist]);
 
   useEffect(() => {
-    return () => persist(true);
-  }, [persist]);
+    return () => {
+      clearRepeat();
+      persist(true);
+    };
+  }, [clearRepeat, persist]);
 
   const pullNextFromBag = (s: TetrisSnapshot): TetrominoType => {
     if (s.bag.length === 0) {
@@ -394,9 +431,52 @@ export function TetrisGame({
   }
 
   return (
-    <div className="w-full flex flex-col items-center gap-4">
-      <div className="flex flex-col sm:flex-row items-center sm:items-start justify-center gap-4 sm:gap-5">
-        <div className="relative bg-surface border border-line rounded-xl p-2 select-none">
+    <div className="w-full flex flex-col items-center gap-2.5 sm:gap-4">
+      <div className="w-full flex flex-col-reverse sm:flex-row items-center sm:items-start justify-center gap-2.5 sm:gap-5">
+        <div
+          className="relative bg-surface border border-line rounded-xl p-1.5 sm:p-2 select-none touch-none"
+          onPointerDown={(e) => {
+            if (stateRef.current.status !== 'playing') return;
+            boardTouchRef.current = {
+              startX: e.clientX,
+              startY: e.clientY,
+              lastStepX: e.clientX,
+              lastStepY: e.clientY,
+              moved: false,
+            };
+          }}
+          onPointerMove={(e) => {
+            const gesture = boardTouchRef.current;
+            if (!gesture || stateRef.current.status !== 'playing') return;
+            while (e.clientX - gesture.lastStepX >= 22) {
+              moveHorizontal(1);
+              gesture.lastStepX += 22;
+              gesture.moved = true;
+            }
+            while (e.clientX - gesture.lastStepX <= -22) {
+              moveHorizontal(-1);
+              gesture.lastStepX -= 22;
+              gesture.moved = true;
+            }
+            while (e.clientY - gesture.lastStepY >= 24) {
+              stepDown(true);
+              gesture.lastStepY += 24;
+              gesture.moved = true;
+            }
+          }}
+          onPointerUp={(e) => {
+            const gesture = boardTouchRef.current;
+            boardTouchRef.current = null;
+            if (!gesture || stateRef.current.status !== 'playing') return;
+            const dist = Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY);
+            if (!gesture.moved && dist < 12) {
+              rotateActive();
+            }
+          }}
+          onPointerCancel={() => {
+            boardTouchRef.current = null;
+          }}
+        >
           <div
             className="grid gap-px bg-line-subtle p-px rounded-md"
             style={{ gridTemplateColumns: `repeat(${TETRIS_COLS}, minmax(0, 1fr))` }}
@@ -420,7 +500,7 @@ export function TetrisGame({
                 return (
                   <div
                     key={key}
-                    className={`w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] rounded-[2px] ${cellClass}`}
+                    className={`w-[16px] h-[16px] sm:w-[22px] sm:h-[22px] rounded-[2px] ${cellClass}`}
                   />
                 );
               })
@@ -428,7 +508,10 @@ export function TetrisGame({
           </div>
 
           {(s.status === 'idle' || s.status === 'paused') && (
-            <div className="absolute inset-0 bg-surface-glass backdrop-blur-xs rounded-xl flex items-center justify-center">
+            <div
+              className="absolute inset-0 bg-surface-glass backdrop-blur-xs rounded-xl flex items-center justify-center"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <IconButton
                 variant="solid"
                 size="lg"
@@ -441,48 +524,56 @@ export function TetrisGame({
           )}
         </div>
 
-        <div className="w-full sm:w-36 flex flex-row sm:flex-col flex-wrap gap-3 justify-center">
-          <div className="w-24 sm:w-full">
-            <div className="text-2xs text-ink-subtle mb-1">Next</div>
+        <div className="w-full max-w-[340px] sm:max-w-none sm:w-36 grid grid-cols-[auto_auto_1fr_auto] sm:flex sm:flex-col items-end sm:items-stretch gap-2 sm:gap-3">
+          <div className="w-12 sm:w-full">
+            <div className="text-2xs text-ink-subtle mb-0.5 sm:mb-1">Next</div>
             <MiniPiecePreview type={s.nextType} />
           </div>
 
-          <div className="w-24 sm:w-full">
-            <div className="text-2xs text-ink-subtle mb-1">Hold</div>
+          <button
+            type="button"
+            onClick={holdActive}
+            disabled={s.status !== 'playing' || !s.canHold}
+            aria-label="Hold piece"
+            className="w-12 sm:w-full text-left cursor-pointer disabled:cursor-default disabled:opacity-60 touch-manipulation"
+          >
+            <div className="text-2xs text-ink-subtle mb-0.5 sm:mb-1">Hold</div>
             <MiniPiecePreview type={s.holdType} />
-          </div>
+          </button>
 
-          {!hideStats && !fullscreen && (
-            <div className="w-full bg-surface border border-line rounded-xl p-3 grid grid-cols-3 sm:grid-cols-1 gap-2">
+          {!hideStats && !fullscreen ? (
+            <div className="w-full bg-surface border border-line rounded-lg sm:rounded-xl px-2 py-1 sm:p-3 grid grid-cols-3 sm:grid-cols-1 gap-1.5 sm:gap-2 items-center">
               <div>
                 <div className="text-2xs text-ink-subtle">Score</div>
-                <div className="font-mono tabular-nums text-base font-semibold text-ink-strong">
+                <div className="font-mono tabular-nums text-xs sm:text-base font-semibold text-ink-strong">
                   {s.score}
                 </div>
               </div>
               <div>
                 <div className="text-2xs text-ink-subtle">Best</div>
-                <div className="font-mono tabular-nums text-sm font-medium text-ink-secondary">
+                <div className="font-mono tabular-nums text-xs sm:text-sm font-medium text-ink-secondary">
                   {Math.max(s.score, bestScore)}
                 </div>
               </div>
               <div>
                 <div className="text-2xs text-ink-subtle">L{s.level}</div>
-                <div className="font-mono tabular-nums text-sm text-ink-muted">
+                <div className="font-mono tabular-nums text-xs sm:text-sm text-ink-muted">
                   {s.lines}
                 </div>
               </div>
             </div>
+          ) : (
+            <div />
           )}
 
           {!fullscreen && (
-            <div className="w-full flex items-center gap-2">
+            <div className="flex sm:w-full items-center gap-1.5 sm:gap-2">
               <IconButton
                 variant="outline"
                 size="md"
                 label={s.status === 'playing' ? 'Pause' : 'Play'}
                 onClick={togglePlayPause}
-                className="flex-1"
+                className="sm:flex-1"
               >
                 {s.status === 'playing' ? (
                   <Pause className="h-4 w-4" strokeWidth={1.75} />
@@ -495,7 +586,7 @@ export function TetrisGame({
                 size="md"
                 label="Reset"
                 onClick={restart}
-                className="flex-1"
+                className="sm:flex-1"
               >
                 <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
               </IconButton>
@@ -504,20 +595,86 @@ export function TetrisGame({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:hidden">
-        <IconButton variant="outline" size="lg" label="Left" onClick={() => moveHorizontal(-1)}>
+      <div className="w-full max-w-[340px] grid grid-cols-6 gap-1.5 sm:hidden">
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Hold"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            holdActive();
+          }}
+          className="w-full touch-none select-none"
+        >
+          <Repeat2 className="h-4 w-4" strokeWidth={1.75} />
+        </IconButton>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Left"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            startRepeat(() => moveHorizontal(-1));
+          }}
+          onPointerUp={clearRepeat}
+          onPointerCancel={clearRepeat}
+          onPointerLeave={clearRepeat}
+          className="w-full touch-none select-none"
+        >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="outline" size="lg" label="Rotate" onClick={rotateActive}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Rotate"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            rotateActive();
+          }}
+          className="w-full touch-none select-none"
+        >
           <ArrowUp className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="outline" size="lg" label="Down" onClick={() => stepDown(true)}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Down"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            startRepeat(() => stepDown(true));
+          }}
+          onPointerUp={clearRepeat}
+          onPointerCancel={clearRepeat}
+          onPointerLeave={clearRepeat}
+          className="w-full touch-none select-none"
+        >
           <ArrowDown className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="outline" size="lg" label="Right" onClick={() => moveHorizontal(1)}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Right"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            startRepeat(() => moveHorizontal(1));
+          }}
+          onPointerUp={clearRepeat}
+          onPointerCancel={clearRepeat}
+          onPointerLeave={clearRepeat}
+          className="w-full touch-none select-none"
+        >
           <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="solid" size="lg" label="Drop" onClick={hardDrop}>
+        <IconButton
+          variant="solid"
+          size="lg"
+          label="Drop"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            hardDrop();
+          }}
+          className="w-full touch-none select-none"
+        >
           <ChevronsDown className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
       </div>

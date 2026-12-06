@@ -381,6 +381,9 @@ export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
   ) => {
     if (solved || paused || clues[r][c] !== null) return;
     e.preventDefault();
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     const isRight = e.button === 2;
     const desired: NurikabeMark =
       isRight || tool === 'dot'
@@ -392,6 +395,19 @@ export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
           : 1;
     dragMarkRef.current = desired;
     applyMark(r, c, desired);
+  };
+
+  const handleGridPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragMarkRef.current === null || solved || paused) return;
+    const target = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>('[data-cell-r][data-cell-c]');
+    if (!target) return;
+    const r = Number(target.dataset.cellR);
+    const c = Number(target.dataset.cellC);
+    if (!Number.isNaN(r) && !Number.isNaN(c)) {
+      applyMark(r, c, dragMarkRef.current);
+    }
   };
 
   useEffect(() => {
@@ -524,6 +540,7 @@ export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
           gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${n}, minmax(0, 1fr))`,
         }}
+        onPointerMove={handleGridPointerMove}
         onContextMenu={(e) => e.preventDefault()}
       >
         {clues.map((row, r) =>
@@ -551,6 +568,8 @@ export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
               <button
                 key={`${r}-${c}`}
                 type="button"
+                data-cell-r={r}
+                data-cell-c={c}
                 onPointerDown={(e) => handlePointerDown(r, c, e)}
                 onPointerEnter={() => {
                   if (dragMarkRef.current !== null) {

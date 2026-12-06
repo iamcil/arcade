@@ -274,9 +274,14 @@ export function SequenceMemoryGame({
               key={idx}
               type="button"
               disabled={phase === 'showing'}
-              onClick={() => handleTilePress(idx)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                if (phase !== 'showing') {
+                  handleTilePress(idx);
+                }
+              }}
               aria-label={`Tile ${idx + 1}`}
-              className={`rounded-lg border transition-all duration-100 ${
+              className={`rounded-lg border transition-all duration-100 touch-manipulation select-none ${
                 isErr
                   ? 'bg-danger border-danger-line scale-95'
                   : isLit

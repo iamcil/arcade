@@ -585,7 +585,7 @@ export function PearlGame({ hideStats, fullscreen }: PearlGameProps) {
           ref={svgRef}
           viewBox={`0 0 ${vb} ${vb}`}
           onPointerMove={handleSvgPointerMove}
-          className="w-full h-full block"
+          className="w-full h-full block touch-none"
         >
           {/* Grid cell hairlines */}
           {Array.from({ length: n - 1 }, (_, i) => {
@@ -670,9 +670,9 @@ export function PearlGame({ hideStats, fullscreen }: PearlGameProps) {
                   <circle
                     cx={mx}
                     cy={y}
-                    r={11}
+                    r={13}
                     fill="transparent"
-                    className="cursor-pointer"
+                    className="cursor-pointer touch-manipulation"
                     onClick={() => toggleEdge('h', r, c, false)}
                     onContextMenu={(e) => {
                       e.preventDefault();
@@ -718,9 +718,9 @@ export function PearlGame({ hideStats, fullscreen }: PearlGameProps) {
                   <circle
                     cx={x}
                     cy={my}
-                    r={11}
+                    r={13}
                     fill="transparent"
-                    className="cursor-pointer"
+                    className="cursor-pointer touch-manipulation"
                     onClick={() => toggleEdge('v', r, c, false)}
                     onContextMenu={(e) => {
                       e.preventDefault();

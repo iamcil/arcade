@@ -35,7 +35,7 @@ export function IconButton({
       type={type}
       aria-label={label}
       title={label}
-      className={`inline-flex items-center justify-center shrink-0 transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center shrink-0 transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer touch-manipulation select-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
       {children}

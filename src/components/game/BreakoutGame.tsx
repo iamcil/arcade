@@ -620,6 +620,7 @@ export function BreakoutGame({
           }
         }}
         onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
           movePaddleToClientX(e.clientX);
           if (statusRef.current === 'playing' && gameRef.current.ballStuck) {
             launchBall();
@@ -653,15 +654,20 @@ export function BreakoutGame({
           variant="outline"
           size="lg"
           label="Move paddle left"
-          onPointerDown={() => {
+          onPointerDown={(e) => {
+            e.preventDefault();
             gameRef.current.keys.left = true;
           }}
           onPointerUp={() => {
             gameRef.current.keys.left = false;
           }}
+          onPointerCancel={() => {
+            gameRef.current.keys.left = false;
+          }}
           onPointerLeave={() => {
             gameRef.current.keys.left = false;
           }}
+          className="touch-none select-none"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
@@ -670,7 +676,11 @@ export function BreakoutGame({
           variant="solid"
           size="lg"
           label="Launch ball"
-          onPointerDown={handlePrimaryAction}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            handlePrimaryAction();
+          }}
+          className="touch-none select-none"
         >
           <Play className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
@@ -679,15 +689,20 @@ export function BreakoutGame({
           variant="outline"
           size="lg"
           label="Move paddle right"
-          onPointerDown={() => {
+          onPointerDown={(e) => {
+            e.preventDefault();
             gameRef.current.keys.right = true;
           }}
           onPointerUp={() => {
             gameRef.current.keys.right = false;
           }}
+          onPointerCancel={() => {
+            gameRef.current.keys.right = false;
+          }}
           onPointerLeave={() => {
             gameRef.current.keys.right = false;
           }}
+          className="touch-none select-none"
         >
           <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>

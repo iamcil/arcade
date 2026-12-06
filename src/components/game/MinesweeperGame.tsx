@@ -97,6 +97,7 @@ export function MinesweeperGame({
     saved?.status === 'won' || saved?.status === 'lost'
   );
   const [cursor, setCursor] = useState<{ row: number; col: number } | null>(null);
+  const [flagMode, setFlagMode] = useState(false);
 
   const startTimeRef = useRef<number | null>(null);
   const latestRef = useRef<MinesweeperSession>({
@@ -399,14 +400,23 @@ export function MinesweeperGame({
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <SelectDropdown
               value={difficulty}
               options={difficultyOptions}
               onChange={handleSelectDifficulty}
               ariaLabel="Select difficulty"
-              className="w-28"
+              className="w-24 sm:w-28"
             />
+
+            <IconButton
+              variant={flagMode ? 'solid' : 'outline'}
+              size="lg"
+              label={flagMode ? 'Reveal mode' : 'Flag mode'}
+              onClick={() => setFlagMode((prev) => !prev)}
+            >
+              <Flag className="h-4 w-4" strokeWidth={1.75} />
+            </IconButton>
 
             {difficulty === 'custom' && (
               <IconButton
@@ -451,6 +461,7 @@ export function MinesweeperGame({
           board={board}
           status={status}
           highlightChords={true}
+          flagMode={flagMode}
           cursor={cursor}
           onCellPrimary={handleCellPrimary}
           onCellFlag={handleCellFlag}

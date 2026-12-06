@@ -7,6 +7,7 @@ interface MinesweeperBoardProps {
   board: CellState[][];
   status: GameStatus;
   highlightChords: boolean;
+  flagMode?: boolean;
   cursor: { row: number; col: number } | null;
   onCellPrimary: (row: number, col: number) => void;
   onCellFlag: (row: number, col: number) => void;
@@ -41,6 +42,7 @@ export function MinesweeperBoard({
   board,
   status,
   highlightChords,
+  flagMode = false,
   cursor,
   onCellPrimary,
   onCellFlag,
@@ -50,6 +52,7 @@ export function MinesweeperBoard({
   const [chordOrigin, setChordOrigin] = useState<{ row: number; col: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const cols = board[0]?.length ?? 9;
   const isFinished = status === 'won' || status === 'lost';
@@ -74,18 +77,19 @@ export function MinesweeperBoard({
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    touchStartPosRef.current = null;
   };
 
   return (
     <div className="w-full overflow-x-auto pb-1">
       <div
-        className="mx-auto w-fit bg-surface border border-line rounded-xl p-2.5 sm:p-4 select-none"
+        className="mx-auto w-fit bg-surface border border-line rounded-xl p-2 sm:p-4 select-none"
         onMouseLeave={() => setChordOrigin(null)}
         onMouseUp={() => setChordOrigin(null)}
         onContextMenu={(e) => e.preventDefault()}
       >
         <div
-          className={cols <= 10 ? 'grid gap-1' : 'grid gap-0.5 sm:gap-1'}
+          className={cols <= 10 ? 'grid gap-1' : 'grid gap-[1px] sm:gap-1'}
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
           role="grid"
           aria-label="Minesweeper board"
@@ -143,17 +147,32 @@ export function MinesweeperBoard({
                   role="gridcell"
                   aria-label={ariaLabelParts.join(', ')}
                   disabled={isFinished && !cell.isRevealed}
-                  onTouchStart={() => {
-                    if (isFinished || cell.isRevealed) return;
+                  onTouchStart={(e) => {
+                    if (isFinished || cell.isRevealed || flagMode) return;
                     longPressTriggeredRef.current = false;
                     clearLongPress();
+                    const touch = e.touches[0];
+                    touchStartPosRef.current = touch
+                      ? { x: touch.clientX, y: touch.clientY }
+                      : null;
                     longPressTimerRef.current = window.setTimeout(() => {
                       longPressTriggeredRef.current = true;
                       onCellFlag(cell.row, cell.col);
                     }, 360);
                   }}
-                  onTouchMove={clearLongPress}
+                  onTouchMove={(e) => {
+                    const start = touchStartPosRef.current;
+                    const touch = e.touches[0];
+                    if (!start || !touch) {
+                      clearLongPress();
+                      return;
+                    }
+                    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) {
+                      clearLongPress();
+                    }
+                  }}
                   onTouchEnd={clearLongPress}
+                  onTouchCancel={clearLongPress}
                   onMouseDown={(e) => {
                     onCursorChange(cell.row, cell.col);
                     if (isFinished) return;
@@ -181,6 +200,8 @@ export function MinesweeperBoard({
                     onCursorChange(cell.row, cell.col);
                     if (cell.isRevealed) {
                       onCellChord(cell.row, cell.col);
+                    } else if (flagMode) {
+                      onCellFlag(cell.row, cell.col);
                     } else {
                       onCellPrimary(cell.row, cell.col);
                     }
@@ -193,7 +214,7 @@ export function MinesweeperBoard({
                       onCellFlag(cell.row, cell.col);
                     }
                   }}
-                  className={`${cellSizeClass} rounded-[4px] sm:rounded-md font-mono tabular-nums inline-flex items-center justify-center transition-transform duration-100 select-none cursor-pointer disabled:cursor-default ${cellStyle} ${
+                  className={`${cellSizeClass} rounded-[4px] sm:rounded-md font-mono tabular-nums inline-flex items-center justify-center transition-transform duration-100 select-none touch-manipulation cursor-pointer disabled:cursor-default ${cellStyle} ${
                     isCursor ? 'ring-2 ring-line-focus ring-offset-1 ring-offset-canvas z-10' : ''
                   }`}
                 >

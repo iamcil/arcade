@@ -302,7 +302,7 @@ export function SnakeGame({
       )}
 
       <div
-        className="relative w-full max-w-[340px] sm:max-w-[360px] aspect-square bg-surface border border-line rounded-xl p-2 touch-none select-none"
+        className="relative w-full max-w-[300px] sm:max-w-[360px] aspect-square bg-surface border border-line rounded-xl p-2 touch-none select-none"
         onTouchStart={(e) => {
           const touch = e.touches[0];
           touchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -366,17 +366,53 @@ export function SnakeGame({
 
       <div className="grid grid-cols-3 gap-1.5 sm:hidden">
         <div />
-        <IconButton variant="outline" size="lg" label="Up" onClick={() => queueDirection('UP')}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Up"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            queueDirection('UP');
+          }}
+          className="touch-none select-none"
+        >
           <ArrowUp className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
         <div />
-        <IconButton variant="outline" size="lg" label="Left" onClick={() => queueDirection('LEFT')}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Left"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            queueDirection('LEFT');
+          }}
+          className="touch-none select-none"
+        >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="outline" size="lg" label="Down" onClick={() => queueDirection('DOWN')}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Down"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            queueDirection('DOWN');
+          }}
+          className="touch-none select-none"
+        >
           <ArrowDown className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="outline" size="lg" label="Right" onClick={() => queueDirection('RIGHT')}>
+        <IconButton
+          variant="outline"
+          size="lg"
+          label="Right"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            queueDirection('RIGHT');
+          }}
+          className="touch-none select-none"
+        >
           <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
       </div>
