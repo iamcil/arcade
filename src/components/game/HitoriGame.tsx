@@ -12,7 +12,7 @@ interface HitoriGameProps {
   fullscreen: boolean;
 }
 
-type HitoriSize = '5' | '7' | '9';
+type HitoriSize = '5' | '7' | '9' | '11';
 // 0 = neutral, 1 = shaded, 2 = circled safe
 type HitoriMark = 0 | 1 | 2;
 
@@ -211,7 +211,10 @@ export function HitoriGame({ hideStats, fullscreen }: HitoriGameProps) {
   const saved = useRef(loadGameSession<HitoriSession>('hitori')).current;
 
   const initialSize: HitoriSize =
-    saved?.size === '5' || saved?.size === '7' || saved?.size === '9'
+    saved?.size === '5' ||
+    saved?.size === '7' ||
+    saved?.size === '9' ||
+    saved?.size === '11'
       ? saved.size
       : '5';
   const initialN = Number(initialSize);
@@ -348,10 +351,15 @@ export function HitoriGame({ hideStats, fullscreen }: HitoriGameProps) {
     { value: '5', label: '5×5' },
     { value: '7', label: '7×7' },
     { value: '9', label: '9×9' },
+    { value: '11', label: '11×11' },
   ];
 
   return (
-    <div className="w-full max-w-[380px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 11 ? 'max-w-[420px]' : 'max-w-[380px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
@@ -450,7 +458,11 @@ export function HitoriGame({ hideStats, fullscreen }: HitoriGameProps) {
                   toggleCell(r, c, true);
                 }}
                 className={`relative border-r border-b border-line-subtle flex items-center justify-center font-mono tabular-nums font-bold transition-colors duration-100 cursor-pointer ${
-                  n === 9 ? 'text-base' : 'text-lg sm:text-xl'
+                  n >= 11
+                    ? 'text-xs sm:text-sm'
+                    : n === 9
+                      ? 'text-base'
+                      : 'text-lg sm:text-xl'
                 } ${
                   hasConflict
                     ? 'bg-danger text-danger-ink'
@@ -461,7 +473,9 @@ export function HitoriGame({ hideStats, fullscreen }: HitoriGameProps) {
               >
                 {mark === 2 && (
                   <span
-                    className="absolute inset-1.5 rounded-full border border-ink-strong/60 pointer-events-none"
+                    className={`absolute ${
+                      n >= 11 ? 'inset-1' : 'inset-1.5'
+                    } rounded-full border border-ink-strong/60 pointer-events-none`}
                     aria-hidden="true"
                   />
                 )}

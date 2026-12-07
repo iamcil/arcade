@@ -12,7 +12,7 @@ interface ShikakuGameProps {
   fullscreen: boolean;
 }
 
-type ShikakuSize = '5' | '7' | '9';
+type ShikakuSize = '5' | '7' | '9' | '12' | '15';
 
 interface ClueCell {
   r: number;
@@ -46,18 +46,27 @@ interface RawRect {
 
 function generateShikaku(n: number): ClueCell[] {
   let rects: RawRect[] = [{ r: 0, c: 0, h: n, w: n }];
+  const maxArea = n >= 15 ? 14 : n >= 12 ? 12 : 9;
+  const maxIter = Math.max(120, n * n * 3);
+  const minRectsBeforeBreak = Math.floor((n * n) / 6);
 
-  for (let iter = 0; iter < 120; iter++) {
+  for (let iter = 0; iter < maxIter; iter++) {
     const splittable = rects.filter((rect) => {
       const area = rect.h * rect.w;
       return area >= 4;
     });
     if (splittable.length === 0) break;
 
-    // Prefer splitting rectangles bigger than 9 first
-    const oversized = splittable.filter((r) => r.h * r.w > 9);
+    // Prefer splitting rectangles bigger than maxArea first
+    const oversized = splittable.filter((r) => r.h * r.w > maxArea);
     const pool = oversized.length > 0 ? oversized : splittable;
-    if (oversized.length === 0 && Math.random() < 0.25) break;
+    if (
+      oversized.length === 0 &&
+      rects.length >= minRectsBeforeBreak &&
+      Math.random() < (n >= 12 ? 0.15 : 0.25)
+    ) {
+      break;
+    }
 
     const target = pool[Math.floor(Math.random() * pool.length)];
     const splits: Array<[RawRect, RawRect]> = [];
@@ -87,9 +96,9 @@ function generateShikaku(n: number): ClueCell[] {
       continue;
     }
 
-    // Prefer balanced splits that keep areas <= 9
+    // Prefer balanced splits that keep areas <= maxArea
     const goodSplits = splits.filter(
-      ([a, b]) => a.h * a.w <= 9 && b.h * b.w <= 9
+      ([a, b]) => a.h * a.w <= maxArea && b.h * b.w <= maxArea
     );
     const pickPool = goodSplits.length > 0 ? goodSplits : splits;
     const [a, b] = pickPool[Math.floor(Math.random() * pickPool.length)];
@@ -127,7 +136,11 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
   const saved = useRef(loadGameSession<ShikakuSession>('shikaku')).current;
 
   const initialSize: ShikakuSize =
-    saved?.size === '5' || saved?.size === '7' || saved?.size === '9'
+    saved?.size === '5' ||
+    saved?.size === '7' ||
+    saved?.size === '9' ||
+    saved?.size === '12' ||
+    saved?.size === '15'
       ? saved.size
       : '5';
   const initialN = Number(initialSize);
@@ -340,6 +353,8 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
     { value: '5', label: '5×5' },
     { value: '7', label: '7×7' },
     { value: '9', label: '9×9' },
+    { value: '12', label: '12×12' },
+    { value: '15', label: '15×15' },
   ];
 
   const previewRect = drag
@@ -352,7 +367,11 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
     : null;
 
   return (
-    <div className="w-full max-w-[380px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 15 ? 'max-w-[460px]' : n >= 12 ? 'max-w-[420px]' : 'max-w-[380px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
@@ -460,7 +479,13 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
                 {clueVal !== undefined && (
                   <span
                     className={`font-mono tabular-nums font-bold text-ink-strong ${
-                      n === 9 ? 'text-sm' : 'text-base sm:text-lg'
+                      n >= 15
+                        ? 'text-[11px] sm:text-xs'
+                        : n >= 12
+                          ? 'text-xs sm:text-sm'
+                          : n === 9
+                            ? 'text-sm'
+                            : 'text-base sm:text-lg'
                     }`}
                   >
                     {clueVal}
@@ -483,10 +508,14 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
                 height: `${(rect.h / n) * 100}%`,
                 width: `${(rect.w / n) * 100}%`,
               }}
-              className="absolute p-0.5 pointer-events-none z-10"
+              className={`absolute pointer-events-none z-10 ${
+                n >= 12 ? 'p-px' : 'p-0.5'
+              }`}
             >
               <div
-                className={`w-full h-full rounded-md border-2 ${
+                className={`w-full h-full ${
+                  n >= 12 ? 'rounded-sm border-[1.5px]' : 'rounded-md border-2'
+                } ${
                   valid
                     ? 'border-ink-strong bg-subtle/80'
                     : 'border-danger-line bg-danger/70'
@@ -505,9 +534,15 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
               height: `${(previewRect.h / n) * 100}%`,
               width: `${(previewRect.w / n) * 100}%`,
             }}
-            className="absolute p-0.5 pointer-events-none z-30"
+            className={`absolute pointer-events-none z-30 ${
+              n >= 12 ? 'p-px' : 'p-0.5'
+            }`}
           >
-            <div className="w-full h-full rounded-md border-2 border-dashed border-line-focus bg-hover-strong/40 flex items-end justify-end p-1">
+            <div
+              className={`w-full h-full border-2 border-dashed border-line-focus bg-hover-strong/40 flex items-end justify-end p-1 ${
+                n >= 12 ? 'rounded-sm' : 'rounded-md'
+              }`}
+            >
               <span className="font-mono tabular-nums text-[10px] font-bold text-ink-strong">
                 {previewRect.h * previewRect.w}
               </span>

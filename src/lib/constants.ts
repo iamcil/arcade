@@ -54,13 +54,13 @@ const RAW_ARCADE_GAMES: Array<{
     id: 'connect-four',
     label: 'Connect Four',
     category: 'Board',
-    summary: 'Drop discs into the 7×6 grid to connect four horizontally, vertically, or diagonally against Easy, Medium, or Hard AI.',
+    summary: 'Drop discs into the 7×6 grid to connect four horizontally, vertically, or diagonally against Easy, Medium, or Hard AI, or locally in 2 Players mode.',
   },
   {
     id: 'fifteen',
     label: 'Fifteen',
     category: 'Puzzles',
-    summary: '4×4 sliding number puzzle. Click tiles or use Arrow keys / swipe to arrange 1–15 in order. Press Esc to pause.',
+    summary: 'Sliding number puzzle in 3×3, 4×4, or 5×5. Click tiles or use Arrow keys / swipe to arrange numbers in order. Press Esc to pause.',
   },
   {
     id: 'freecell',
@@ -72,7 +72,7 @@ const RAW_ARCADE_GAMES: Array<{
     id: 'gomoku',
     label: 'Gomoku (Bovo)',
     category: 'Board',
-    summary: 'Five-in-a-row on a 15×15 board. Place stones on intersections to form an unbroken line of five against Easy, Medium, or Hard AI.',
+    summary: 'Five-in-a-row on a 15×15 board. Place stones on intersections to form an unbroken line of five against Easy, Medium, or Hard AI, or locally in 2 Players mode.',
   },
   {
     id: 'hashi',
@@ -180,7 +180,7 @@ const RAW_ARCADE_GAMES: Array<{
     id: 'tic-tac-toe',
     label: 'Tic-Tac-Toe',
     category: 'Board',
-    summary: 'Play against Easy, Medium, Hard, or Unbeatable AI as X or O. Get three in a row horizontally, vertically, or diagonally.',
+    summary: 'Play locally in 2 Players mode or against Easy, Medium, Hard, or Unbeatable AI as X or O. Get three in a row horizontally, vertically, or diagonally.',
   },
   {
     id: 'trex',

@@ -12,7 +12,7 @@ interface NonogramsGameProps {
   fullscreen: boolean;
 }
 
-type NonogramSize = '5' | '10' | '15';
+type NonogramSize = '5' | '10' | '15' | '20';
 // 0 = empty, 1 = filled, 2 = cross
 type CellMark = 0 | 1 | 2;
 
@@ -53,7 +53,8 @@ function generateNonogram(size: number): {
   rowClues: number[][];
   colClues: number[][];
 } {
-  const density = size === 5 ? 0.6 : size === 10 ? 0.56 : 0.54;
+  const density =
+    size === 5 ? 0.6 : size === 10 ? 0.56 : size === 15 ? 0.54 : 0.52;
   const grid: boolean[][] = Array.from({ length: size }, () =>
     Array.from({ length: size }, () => Math.random() < density)
   );
@@ -86,7 +87,10 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
   const saved = useRef(loadGameSession<NonogramSession>('nonograms')).current;
 
   const initialSize: NonogramSize =
-    saved?.size === '5' || saved?.size === '10' || saved?.size === '15'
+    saved?.size === '5' ||
+    saved?.size === '10' ||
+    saved?.size === '15' ||
+    saved?.size === '20'
       ? saved.size
       : '5';
   const initialN = Number(initialSize);
@@ -329,7 +333,9 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
       ? 'w-11 h-11 sm:w-12 sm:h-12'
       : n === 10
         ? 'w-7 h-7 sm:w-8 sm:h-8'
-        : 'w-[17px] h-[17px] sm:w-[22px] sm:h-[22px]';
+        : n === 15
+          ? 'w-[17px] h-[17px] sm:w-[22px] sm:h-[22px]'
+          : 'w-[13px] h-[13px] sm:w-[17px] sm:h-[17px]';
 
   const clueTextClass =
     n === 5
@@ -342,6 +348,7 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
     { value: '5', label: '5×5' },
     { value: '10', label: '10×10' },
     { value: '15', label: '15×15' },
+    { value: '20', label: '20×20' },
   ];
 
   return (
@@ -507,7 +514,7 @@ export function NonogramsGame({ hideStats, fullscreen }: NonogramsGameProps) {
                   >
                     {val === 2 && (
                       <X
-                        className={n === 15 ? 'w-2.5 h-2.5 sm:w-3 sm:h-3' : 'w-3.5 h-3.5'}
+                        className={n >= 15 ? 'w-2.5 h-2.5 sm:w-3 sm:h-3' : 'w-3.5 h-3.5'}
                         strokeWidth={2}
                       />
                     )}

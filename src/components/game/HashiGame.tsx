@@ -12,7 +12,7 @@ interface HashiGameProps {
   fullscreen: boolean;
 }
 
-type HashiSize = '7' | '9' | '11';
+type HashiSize = '7' | '9' | '11' | '13';
 
 interface Island {
   id: number;
@@ -55,13 +55,15 @@ function segmentsCross(e1: PotentialEdge, e2: PotentialEdge): boolean {
 function computePotentialEdges(islands: Island[]): PotentialEdge[] {
   const edges: PotentialEdge[] = [];
   const byPos = new Map<string, Island>();
+  let maxCoord = 12;
   for (const isl of islands) {
     byPos.set(`${isl.r},${isl.c}`, isl);
+    maxCoord = Math.max(maxCoord, isl.r, isl.c);
   }
 
   for (const isl of islands) {
     // Look East
-    for (let c = isl.c + 1; c <= 12; c++) {
+    for (let c = isl.c + 1; c <= maxCoord; c++) {
       const other = byPos.get(`${isl.r},${c}`);
       if (other) {
         if (other.c - isl.c >= 2) {
@@ -80,7 +82,7 @@ function computePotentialEdges(islands: Island[]): PotentialEdge[] {
       }
     }
     // Look South
-    for (let r = isl.r + 1; r <= 12; r++) {
+    for (let r = isl.r + 1; r <= maxCoord; r++) {
       const other = byPos.get(`${r},${isl.c}`);
       if (other) {
         if (other.r - isl.r >= 2) {
@@ -103,11 +105,12 @@ function computePotentialEdges(islands: Island[]): PotentialEdge[] {
 }
 
 function generateHashi(n: number): Island[] {
-  const targetIslands = n === 7 ? 10 : n === 9 ? 15 : 21;
+  const targetIslands = n === 7 ? 10 : n === 9 ? 15 : n === 11 ? 21 : 28;
 
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < 100; attempt++) {
     const islands: Array<{ id: number; r: number; c: number }> = [];
     const occupied = new Set<string>();
+    const bridgeCells = new Set<string>();
     const solEdges: Array<{ edge: PotentialEdge; count: 1 | 2 }> = [];
 
     const hasIslandOrNeighbor = (r: number, c: number): boolean => {
@@ -123,24 +126,35 @@ function generateHashi(n: number): Island[] {
       return false;
     };
 
-    const pathClearOfIslands = (
+    const getBridgeIntermediateCells = (
+      r1: number,
+      c1: number,
+      r2: number,
+      c2: number
+    ): Array<[number, number]> => {
+      const cells: Array<[number, number]> = [];
+      if (r1 === r2) {
+        const minC = Math.min(c1, c2);
+        const maxC = Math.max(c1, c2);
+        for (let c = minC + 1; c < maxC; c++) cells.push([r1, c]);
+      } else {
+        const minR = Math.min(r1, r2);
+        const maxR = Math.max(r1, r2);
+        for (let r = minR + 1; r < maxR; r++) cells.push([r, c1]);
+      }
+      return cells;
+    };
+
+    const pathClearOfIslandsAndBridges = (
       r1: number,
       c1: number,
       r2: number,
       c2: number
     ): boolean => {
-      if (r1 === r2) {
-        const minC = Math.min(c1, c2);
-        const maxC = Math.max(c1, c2);
-        for (let c = minC + 1; c < maxC; c++) {
-          if (occupied.has(`${r1},${c}`)) return false;
-        }
-      } else {
-        const minR = Math.min(r1, r2);
-        const maxR = Math.max(r1, r2);
-        for (let r = minR + 1; r < maxR; r++) {
-          if (occupied.has(`${r},${c1}`)) return false;
-        }
+      const cells = getBridgeIntermediateCells(r1, c1, r2, c2);
+      for (const [r, c] of cells) {
+        const key = `${r},${c}`;
+        if (occupied.has(key) || bridgeCells.has(key)) return false;
       }
       return true;
     };
@@ -158,7 +172,7 @@ function generateHashi(n: number): Island[] {
     ];
 
     let fails = 0;
-    while (islands.length < targetIslands && fails < 140) {
+    while (islands.length < targetIslands && fails < 160) {
       const from = islands[Math.floor(Math.random() * islands.length)];
       const [dr, dc] = dirs[Math.floor(Math.random() * dirs.length)];
       const step = 2 + Math.floor(Math.random() * Math.max(2, n - 3));
@@ -169,11 +183,11 @@ function generateHashi(n: number): Island[] {
         fails++;
         continue;
       }
-      if (hasIslandOrNeighbor(nr, nc)) {
+      if (hasIslandOrNeighbor(nr, nc) || bridgeCells.has(`${nr},${nc}`)) {
         fails++;
         continue;
       }
-      if (!pathClearOfIslands(from.r, from.c, nr, nc)) {
+      if (!pathClearOfIslandsAndBridges(from.r, from.c, nr, nc)) {
         fails++;
         continue;
       }
@@ -189,7 +203,6 @@ function generateHashi(n: number): Island[] {
         c2: Math.max(from.c, nc),
       };
 
-      // Also ensure no existing island sits orthogonally adjacent to the intermediate bridge path? No, islands just can't sit ON the path, and existing edges can't cross.
       if (solEdges.some((se) => segmentsCross(se.edge, candidateEdge))) {
         fails++;
         continue;
@@ -198,6 +211,9 @@ function generateHashi(n: number): Island[] {
       const newId = islands.length;
       islands.push({ id: newId, r: nr, c: nc });
       occupied.add(`${nr},${nc}`);
+      for (const [br, bc] of getBridgeIntermediateCells(from.r, from.c, nr, nc)) {
+        bridgeCells.add(`${br},${bc}`);
+      }
       solEdges.push({
         edge: candidateEdge,
         count: Math.random() < 0.45 ? 2 : 1,
@@ -210,15 +226,32 @@ function generateHashi(n: number): Island[] {
     // Optionally add a few non-crossing cycle edges for richer puzzles
     const builtIslands: Island[] = islands.map((i) => ({ ...i, target: 0 }));
     const allPotential = computePotentialEdges(builtIslands);
+    const potentialMap = new Map(allPotential.map((pe) => [pe.key, pe]));
     const usedKeys = new Set(solEdges.map((s) => s.edge.key));
 
     for (const pe of allPotential) {
       if (usedKeys.has(pe.key)) continue;
       if (Math.random() > 0.25) continue;
       if (solEdges.some((se) => segmentsCross(se.edge, pe))) continue;
+      if (!pathClearOfIslandsAndBridges(pe.r1, pe.c1, pe.r2, pe.c2)) continue;
       usedKeys.add(pe.key);
+      for (const [br, bc] of getBridgeIntermediateCells(pe.r1, pe.c1, pe.r2, pe.c2)) {
+        bridgeCells.add(`${br},${bc}`);
+      }
       solEdges.push({ edge: pe, count: Math.random() < 0.35 ? 2 : 1 });
     }
+
+    // Verify all solution edges are valid potential edges and non-crossing
+    let graphValid = solEdges.every((se) => potentialMap.has(se.edge.key));
+    for (let i = 0; i < solEdges.length && graphValid; i++) {
+      for (let j = i + 1; j < solEdges.length; j++) {
+        if (segmentsCross(solEdges[i].edge, solEdges[j].edge)) {
+          graphValid = false;
+          break;
+        }
+      }
+    }
+    if (!graphValid) continue;
 
     for (const se of solEdges) {
       builtIslands[se.edge.a].target += se.count;
@@ -232,11 +265,11 @@ function generateHashi(n: number): Island[] {
 
   return [
     { id: 0, r: 0, c: 0, target: 2 },
-    { id: 1, r: 0, c: 3, target: 3 },
+    { id: 1, r: 0, c: 3, target: 4 },
     { id: 2, r: 0, c: 6, target: 2 },
     { id: 3, r: 3, c: 3, target: 4 },
     { id: 4, r: 6, c: 0, target: 2 },
-    { id: 5, r: 6, c: 3, target: 3 },
+    { id: 5, r: 6, c: 3, target: 4 },
     { id: 6, r: 6, c: 6, target: 2 },
   ];
 }
@@ -245,7 +278,10 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
   const saved = useRef(loadGameSession<HashiSession>('hashi')).current;
 
   const initialSize: HashiSize =
-    saved?.size === '7' || saved?.size === '9' || saved?.size === '11'
+    saved?.size === '7' ||
+    saved?.size === '9' ||
+    saved?.size === '11' ||
+    saved?.size === '13'
       ? saved.size
       : '7';
   const initialN = Number(initialSize);
@@ -485,6 +521,7 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
     { value: '7', label: '7×7' },
     { value: '9', label: '9×9' },
     { value: '11', label: '11×11' },
+    { value: '13', label: '13×13' },
   ];
 
   const neighborIds = useMemo(() => {
@@ -502,7 +539,11 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
   );
 
   return (
-    <div className="w-full max-w-[390px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 13 ? 'max-w-[430px]' : 'max-w-[390px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
@@ -680,7 +721,7 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
             const isOver = deg > isl.target;
             const isSelected = selectedId === isl.id;
             const isNeighbor = neighborIds.has(isl.id);
-            const radius = n === 11 ? 14 : 15;
+            const radius = n >= 13 ? 13 : n === 11 ? 14 : 15;
 
             return (
               <g
@@ -726,7 +767,9 @@ export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {
                         ? 'var(--accent-fg)'
                         : 'var(--text-strong)',
                   }}
-                  className="font-mono font-bold text-sm pointer-events-none select-none"
+                  className={`font-mono font-bold pointer-events-none select-none ${
+                    n >= 13 ? 'text-xs' : 'text-sm'
+                  }`}
                 >
                   {isl.target}
                 </text>

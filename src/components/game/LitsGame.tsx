@@ -120,7 +120,7 @@ function generateRegions(n: number): number[][] {
     frontier.push({ r: nr, c: nc, id });
   }
 
-  // Merge regions smaller than 4 cells into a neighboring region
+  // Merge regions smaller than 4 cells (or without valid L/I/T/S placements) into smallest neighbor
   let changed = true;
   while (changed) {
     changed = false;
@@ -134,9 +134,14 @@ function generateRegions(n: number): number[][] {
     }
 
     for (const [id, cells] of counts.entries()) {
-      if (cells.length >= 4) continue;
+      const needsMerge =
+        cells.length < 4 ||
+        (cells.length === 4 && classifyTetromino(cells) === 'O');
+      if (!needsMerge) continue;
+
+      let bestNeighbor: number | null = null;
+      let bestSize = Infinity;
       for (const [r, c] of cells) {
-        let mergedInto: number | null = null;
         for (const [dr, dc] of [
           [-1, 0],
           [1, 0],
@@ -146,17 +151,20 @@ function generateRegions(n: number): number[][] {
           const nr = r + dr;
           const nc = c + dc;
           if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] !== id) {
-            mergedInto = grid[nr][nc];
-            break;
+            const nbId = grid[nr][nc];
+            const nbSize = counts.get(nbId)?.length ?? Infinity;
+            if (nbSize < bestSize) {
+              bestSize = nbSize;
+              bestNeighbor = nbId;
+            }
           }
         }
-        if (mergedInto !== null) {
-          for (const [cr, cc] of cells) grid[cr][cc] = mergedInto;
-          changed = true;
-          break;
-        }
       }
-      if (changed) break;
+      if (bestNeighbor !== null) {
+        for (const [cr, cc] of cells) grid[cr][cc] = bestNeighbor;
+        changed = true;
+        break;
+      }
     }
   }
 
@@ -180,30 +188,62 @@ interface Placement {
 }
 
 function getRegionPlacements(cells: Array<[number, number]>): Placement[] {
-  if (cells.length < 4 || cells.length > 12) return [];
+  if (cells.length < 4) return [];
   const results: Placement[] = [];
   const k = cells.length;
-
-  // Enumerate all 4-cell combinations inside the region
-  for (let a = 0; a < k; a++) {
-    for (let b = a + 1; b < k; b++) {
-      for (let c = b + 1; c < k; c++) {
-        for (let d = c + 1; d < k; d++) {
-          const quad = [cells[a], cells[b], cells[c], cells[d]];
-          const kind = classifyTetromino(quad);
-          if (kind && kind !== 'O') {
-            results.push({ cells: quad, letter: kind });
-          }
-        }
-      }
+  const posToIdx = new Map<string, number>();
+  for (let i = 0; i < k; i++) {
+    posToIdx.set(`${cells[i][0]},${cells[i][1]}`, i);
+  }
+  const adj: number[][] = Array.from({ length: k }, () => []);
+  for (let i = 0; i < k; i++) {
+    const [r, c] = cells[i];
+    for (const [dr, dc] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ]) {
+      const nb = posToIdx.get(`${r + dr},${c + dc}`);
+      if (nb !== undefined) adj[i].push(nb);
     }
   }
 
-  // Shuffle placements for puzzle variety
-  for (let i = results.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [results[i], results[j]] = [results[j], results[i]];
+  const seenSubsets = new Set<string>();
+  const expand = (start: number, chosen: number[], chosenSet: Set<number>) => {
+    if (chosen.length === 4) {
+      const key = [...chosen].sort((a, b) => a - b).join(',');
+      if (seenSubsets.has(key)) return;
+      seenSubsets.add(key);
+      const quad = chosen.map((idx) => cells[idx]);
+      const kind = classifyTetromino(quad);
+      if (kind && kind !== 'O') {
+        results.push({ cells: quad, letter: kind });
+      }
+      return;
+    }
+
+    const frontier = new Set<number>();
+    for (const u of chosen) {
+      for (const nb of adj[u]) {
+        if (nb > start && !chosenSet.has(nb)) {
+          frontier.add(nb);
+        }
+      }
+    }
+    for (const nb of frontier) {
+      chosen.push(nb);
+      chosenSet.add(nb);
+      expand(start, chosen, chosenSet);
+      chosenSet.delete(nb);
+      chosen.pop();
+    }
+  };
+
+  for (let start = 0; start < k; start++) {
+    expand(start, [start], new Set([start]));
   }
+
   return results;
 }
 
@@ -219,24 +259,76 @@ function canSolveLitsRegions(regions: number[][]): boolean {
   }
 
   const regionIds = Array.from(byRegion.keys());
+  const idToIdx = new Map(regionIds.map((id, idx) => [id, idx]));
   const placementsByRegion = regionIds.map((id) =>
     getRegionPlacements(byRegion.get(id)!)
   );
   if (placementsByRegion.some((list) => list.length === 0)) return false;
 
-  // Order regions by fewest placements first
-  const order = regionIds
-    .map((_, idx) => idx)
-    .sort((a, b) => placementsByRegion[a].length - placementsByRegion[b].length);
+  // Build region adjacency graph for connected ordering
+  const regionAdj: Array<Set<number>> = regionIds.map(() => new Set());
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const a = idToIdx.get(regions[r][c])!;
+      if (r + 1 < n) {
+        const b = idToIdx.get(regions[r + 1][c])!;
+        if (a !== b) {
+          regionAdj[a].add(b);
+          regionAdj[b].add(a);
+        }
+      }
+      if (c + 1 < n) {
+        const b = idToIdx.get(regions[r][c + 1])!;
+        if (a !== b) {
+          regionAdj[a].add(b);
+          regionAdj[b].add(a);
+        }
+      }
+    }
+  }
+
+  // Connected MRV ordering: pick smallest region first, then expand to adjacent smallest regions
+  const order: number[] = [];
+  const usedOrder = new Set<number>();
+  let first = 0;
+  for (let i = 1; i < regionIds.length; i++) {
+    if (placementsByRegion[i].length < placementsByRegion[first].length) first = i;
+  }
+  order.push(first);
+  usedOrder.add(first);
+  while (order.length < regionIds.length) {
+    let best = -1;
+    for (const u of order) {
+      for (const v of regionAdj[u]) {
+        if (!usedOrder.has(v)) {
+          if (best === -1 || placementsByRegion[v].length < placementsByRegion[best].length) {
+            best = v;
+          }
+        }
+      }
+    }
+    if (best === -1) {
+      for (let i = 0; i < regionIds.length; i++) {
+        if (!usedOrder.has(i)) {
+          if (best === -1 || placementsByRegion[i].length < placementsByRegion[best].length) {
+            best = i;
+          }
+        }
+      }
+    }
+    order.push(best);
+    usedOrder.add(best);
+  }
 
   const shaded = Array.from({ length: n }, () => Array(n).fill(false));
+  const placedRegion = Array(regionIds.length).fill(false);
   const cellLetter: Array<Array<TetrominoLetter | null>> = Array.from(
     { length: n },
     () => Array<TetrominoLetter | null>(n).fill(null)
   );
 
   let steps = 0;
-  const MAX_STEPS = 1200;
+  const MAX_STEPS = 25000;
 
   const createsTwoByTwo = (r: number, c: number): boolean => {
     for (const [dr, dc] of [
@@ -260,25 +352,25 @@ function canSolveLitsRegions(regions: number[][]): boolean {
     return false;
   };
 
-  const allShadedConnected = (): boolean => {
+  const canStillConnectAllShaded = (): boolean => {
     let start: [number, number] | null = null;
-    let total = 0;
+    let totalShaded = 0;
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         if (shaded[r][c]) {
-          total++;
+          totalShaded++;
           if (!start) start = [r, c];
         }
       }
     }
-    if (!start) return false;
+    if (!start) return true;
     const vis = Array.from({ length: n }, () => Array(n).fill(false));
     const q: Array<[number, number]> = [start];
     vis[start[0]][start[1]] = true;
-    let count = 0;
+    let seenShaded = 0;
     while (q.length > 0) {
       const [r, c] = q.shift()!;
-      count++;
+      if (shaded[r][c]) seenShaded++;
       for (const [dr, dc] of [
         [-1, 0],
         [1, 0],
@@ -287,24 +379,27 @@ function canSolveLitsRegions(regions: number[][]): boolean {
       ]) {
         const nr = r + dr;
         const nc = c + dc;
-        if (nr >= 0 && nr < n && nc >= 0 && nc < n && shaded[nr][nc] && !vis[nr][nc]) {
+        if (nr < 0 || nr >= n || nc < 0 || nc >= n || vis[nr][nc]) continue;
+        const regIdx = idToIdx.get(regions[nr][nc])!;
+        if (shaded[nr][nc] || !placedRegion[regIdx]) {
           vis[nr][nc] = true;
           q.push([nr, nc]);
         }
       }
     }
-    return count === total;
+    return seenShaded === totalShaded;
   };
 
   const dfs = (depth: number): boolean => {
     if (steps++ > MAX_STEPS) return false;
     if (depth === order.length) {
-      return allShadedConnected();
+      return canStillConnectAllShaded();
     }
 
     const rIdx = order[depth];
     const rId = regionIds[rIdx];
     const placements = placementsByRegion[rIdx];
+    placedRegion[rIdx] = true;
 
     for (const p of placements) {
       // Check same-letter orthogonal neighbors across region borders
@@ -340,7 +435,7 @@ function canSolveLitsRegions(regions: number[][]): boolean {
       }
 
       const twoByTwo = p.cells.some(([r, c]) => createsTwoByTwo(r, c));
-      if (!twoByTwo && dfs(depth + 1)) {
+      if (!twoByTwo && canStillConnectAllShaded() && dfs(depth + 1)) {
         return true;
       }
 
@@ -350,6 +445,7 @@ function canSolveLitsRegions(regions: number[][]): boolean {
       }
     }
 
+    placedRegion[rIdx] = false;
     return false;
   };
 
@@ -357,26 +453,37 @@ function canSolveLitsRegions(regions: number[][]): boolean {
 }
 
 const FALLBACK_8X8: number[][] = [
-  [0, 0, 0, 1, 1, 1, 2, 2],
-  [0, 0, 3, 1, 1, 2, 2, 2],
-  [3, 3, 3, 4, 4, 4, 2, 5],
-  [3, 6, 6, 4, 4, 5, 5, 5],
-  [6, 6, 6, 7, 7, 7, 8, 5],
-  [9, 9, 7, 7, 10, 8, 8, 8],
-  [9, 9, 11, 10, 10, 10, 8, 12],
-  [9, 11, 11, 11, 11, 12, 12, 12],
+  [0, 1, 1, 1, 2, 2, 2, 3],
+  [0, 1, 1, 1, 2, 2, 2, 3],
+  [0, 0, 1, 4, 4, 3, 3, 3],
+  [0, 0, 0, 4, 4, 3, 3, 3],
+  [0, 5, 5, 4, 4, 3, 3, 3],
+  [6, 5, 5, 5, 4, 3, 7, 7],
+  [6, 6, 8, 8, 8, 7, 7, 7],
+  [6, 8, 8, 8, 8, 8, 7, 7],
+];
+
+const FALLBACK_10X10: number[][] = [
+  [0, 0, 1, 1, 1, 1, 1, 2, 2, 2],
+  [0, 0, 1, 3, 3, 3, 3, 3, 3, 2],
+  [4, 0, 0, 3, 3, 5, 6, 6, 2, 2],
+  [4, 4, 4, 5, 5, 5, 6, 6, 6, 6],
+  [7, 7, 4, 8, 8, 5, 5, 6, 6, 9],
+  [7, 7, 4, 8, 8, 8, 5, 9, 9, 9],
+  [7, 7, 4, 10, 8, 8, 11, 9, 9, 12],
+  [13, 13, 13, 10, 10, 11, 11, 12, 12, 12],
+  [13, 13, 11, 11, 10, 11, 11, 12, 12, 12],
+  [13, 11, 11, 11, 11, 11, 11, 12, 12, 12],
 ];
 
 function generateLitsPuzzle(n: number): number[][] {
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     const candidate = generateRegions(n);
     if (canSolveLitsRegions(candidate)) {
       return candidate;
     }
   }
-  return n === 8
-    ? FALLBACK_8X8.map((r) => [...r])
-    : generateRegions(n);
+  return (n === 8 ? FALLBACK_8X8 : FALLBACK_10X10).map((r) => [...r]);
 }
 
 function createEmptyMarks(n: number): LitsMark[][] {

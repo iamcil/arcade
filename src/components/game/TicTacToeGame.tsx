@@ -18,10 +18,16 @@ interface TicTacToeGameProps {
 
 type Mark = 'X' | 'O';
 type Cell = Mark | null;
-type AiDifficulty = 'easy' | 'medium' | 'hard' | 'unbeatable';
+type GameMode = 'easy' | 'medium' | 'hard' | 'unbeatable' | '2p';
 
-function normalizeDifficulty(value: unknown): AiDifficulty {
-  if (value === 'easy' || value === 'medium' || value === 'hard' || value === 'unbeatable') {
+function normalizeDifficulty(value: unknown): GameMode {
+  if (
+    value === 'easy' ||
+    value === 'medium' ||
+    value === 'hard' ||
+    value === 'unbeatable' ||
+    value === '2p'
+  ) {
     return value;
   }
   if (value === 'smart') return 'medium';
@@ -30,11 +36,14 @@ function normalizeDifficulty(value: unknown): AiDifficulty {
 
 interface TicTacToeSession {
   board: Cell[];
-  difficulty: AiDifficulty;
+  difficulty: GameMode;
   playerMark: Mark;
   wins: number;
   draws: number;
   losses: number;
+  p1Wins?: number;
+  p2Draws?: number;
+  p2Wins?: number;
 }
 
 const WIN_LINES = [
@@ -96,7 +105,11 @@ function minimax(
   }
 }
 
-function pickAiMove(board: Cell[], aiMark: Mark, difficulty: AiDifficulty): number {
+function pickAiMove(
+  board: Cell[],
+  aiMark: Mark,
+  difficulty: Exclude<GameMode, '2p'>
+): number {
   const humanMark: Mark = aiMark === 'X' ? 'O' : 'X';
   const empty: number[] = [];
   for (let i = 0; i < 9; i++) {
@@ -179,7 +192,7 @@ function pickAiMove(board: Cell[], aiMark: Mark, difficulty: AiDifficulty): numb
 export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
   const saved = useRef(loadGameSession<TicTacToeSession>('tic-tac-toe')).current;
 
-  const [difficulty, setDifficulty] = useState<AiDifficulty>(() =>
+  const [difficulty, setDifficulty] = useState<GameMode>(() =>
     normalizeDifficulty(saved?.difficulty)
   );
   const [playerMark, setPlayerMark] = useState<Mark>(saved?.playerMark ?? 'X');
@@ -189,15 +202,19 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
   const [wins, setWins] = useState<number>(saved?.wins ?? 0);
   const [draws, setDraws] = useState<number>(saved?.draws ?? 0);
   const [losses, setLosses] = useState<number>(saved?.losses ?? 0);
+  const [p1Wins, setP1Wins] = useState<number>(saved?.p1Wins ?? 0);
+  const [p2Draws, setP2Draws] = useState<number>(saved?.p2Draws ?? 0);
+  const [p2Wins, setP2Wins] = useState<number>(saved?.p2Wins ?? 0);
 
   const result = checkWinner(board);
   const [endModalOpen, setEndModalOpen] = useState<boolean>(result.winner !== null);
 
+  const isTwoPlayer = difficulty === '2p';
   const aiMark: Mark = playerMark === 'X' ? 'O' : 'X';
   const xCount = board.filter((c) => c === 'X').length;
   const oCount = board.filter((c) => c === 'O').length;
   const currentTurn: Mark = xCount === oCount ? 'X' : 'O';
-  const isAiTurn = result.winner === null && currentTurn === aiMark;
+  const isAiTurn = !isTwoPlayer && result.winner === null && currentTurn === aiMark;
 
   const latestRef = useRef<TicTacToeSession>({
     board,
@@ -206,15 +223,43 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
     wins,
     draws,
     losses,
+    p1Wins,
+    p2Draws,
+    p2Wins,
   });
-  latestRef.current = { board, difficulty, playerMark, wins, draws, losses };
+  latestRef.current = {
+    board,
+    difficulty,
+    playerMark,
+    wins,
+    draws,
+    losses,
+    p1Wins,
+    p2Draws,
+    p2Wins,
+  };
 
   useEffect(() => {
     saveGameSession('tic-tac-toe', latestRef.current);
-  }, [board, difficulty, playerMark, wins, draws, losses]);
+  }, [board, difficulty, playerMark, wins, draws, losses, p1Wins, p2Draws, p2Wins]);
 
   const finishMatch = useCallback(
     (winner: Mark | 'draw') => {
+      if (isTwoPlayer) {
+        if (winner === 'X') {
+          setP1Wins((w) => w + 1);
+          playWinSound();
+        } else if (winner === 'O') {
+          setP2Wins((w) => w + 1);
+          playWinSound();
+        } else {
+          setP2Draws((d) => d + 1);
+          playFlagSound(false);
+        }
+        setEndModalOpen(true);
+        return;
+      }
+
       if (winner === playerMark) {
         setWins((w) => w + 1);
         playWinSound();
@@ -227,12 +272,12 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
       }
       setEndModalOpen(true);
     },
-    [playerMark]
+    [isTwoPlayer, playerMark]
   );
 
   // Trigger AI move when it's AI's turn
   useEffect(() => {
-    if (!isAiTurn) return;
+    if (difficulty === '2p' || !isAiTurn) return;
     const timer = window.setTimeout(() => {
       const copy = [...board];
       const move = pickAiMove(copy, aiMark, difficulty);
@@ -262,17 +307,18 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
   const handleCellClick = useCallback(
     (idx: number) => {
       if (result.winner !== null || isAiTurn || board[idx] !== null) return;
+      const mark = isTwoPlayer ? currentTurn : playerMark;
       const next = [...board];
-      next[idx] = playerMark;
+      next[idx] = mark;
       setBoard(next);
       const nextResult = checkWinner(next);
       if (nextResult.winner) {
         finishMatch(nextResult.winner);
       } else {
-        playRevealSound(true);
+        playRevealSound(mark === 'X');
       }
     },
-    [board, finishMatch, isAiTurn, playerMark, result.winner]
+    [board, currentTurn, finishMatch, isAiTurn, isTwoPlayer, playerMark, result.winner]
   );
 
   useEffect(() => {
@@ -298,30 +344,48 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [endModalOpen, result.winner, startNewRound]);
 
-  const difficultyOptions: SelectOption<AiDifficulty>[] = [
+  const difficultyOptions: SelectOption<GameMode>[] = [
     { value: 'easy', label: 'Easy' },
     { value: 'medium', label: 'Medium' },
     { value: 'hard', label: 'Hard' },
     { value: 'unbeatable', label: 'Unbeatable' },
+    { value: '2p', label: '2 Players' },
   ];
 
-  const modalTitle =
-    result.winner === playerMark
+  const modalTitle = isTwoPlayer
+    ? result.winner === 'X'
+      ? 'X Won'
+      : result.winner === 'O'
+        ? 'O Won'
+        : 'Draw'
+    : result.winner === playerMark
       ? 'You Won'
       : result.winner === 'draw'
         ? 'Draw'
         : 'AI Won';
+
+  const modalMetric = isTwoPlayer
+    ? `${p1Wins}X · ${p2Draws}D · ${p2Wins}O`
+    : `${wins}W · ${draws}D · ${losses}L`;
 
   return (
     <div className="w-full max-w-[340px] flex flex-col items-center gap-4">
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-2">
           {!hideStats ? (
-            <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
-              <span className="text-ink-strong">{wins}W</span>
-              <span className="text-ink-subtle">{draws}D</span>
-              <span className="text-ink-muted">{losses}L</span>
-            </div>
+            isTwoPlayer ? (
+              <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
+                <span className="text-ink-strong">{p1Wins}X</span>
+                <span className="text-ink-subtle">{p2Draws}D</span>
+                <span className="text-ink-muted">{p2Wins}O</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
+                <span className="text-ink-strong">{wins}W</span>
+                <span className="text-ink-subtle">{draws}D</span>
+                <span className="text-ink-muted">{losses}L</span>
+              </div>
+            )
           ) : (
             <div />
           )}
@@ -331,19 +395,21 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
               value={difficulty}
               options={difficultyOptions}
               onChange={(nextDiff) => startNewRound(playerMark, nextDiff)}
-              ariaLabel="Select AI difficulty"
+              ariaLabel="Select game mode or AI difficulty"
               className="w-32"
             />
 
-            <button
-              type="button"
-              onClick={() => startNewRound(playerMark === 'X' ? 'O' : 'X', difficulty)}
-              aria-label={`Play as ${playerMark === 'X' ? 'O' : 'X'}`}
-              title={`Playing as ${playerMark} (click to switch)`}
-              className="h-9 w-9 rounded-lg border border-line bg-surface hover:bg-hover hover:border-line-strong font-mono text-sm font-bold text-ink-strong transition-colors cursor-pointer"
-            >
-              {playerMark}
-            </button>
+            {!isTwoPlayer && (
+              <button
+                type="button"
+                onClick={() => startNewRound(playerMark === 'X' ? 'O' : 'X', difficulty)}
+                aria-label={`Play as ${playerMark === 'X' ? 'O' : 'X'}`}
+                title={`Playing as ${playerMark} (click to switch)`}
+                className="h-9 w-9 rounded-lg border border-line bg-surface hover:bg-hover hover:border-line-strong font-mono text-sm font-bold text-ink-strong transition-colors cursor-pointer"
+              >
+                {playerMark}
+              </button>
+            )}
 
             <IconButton
               variant="solid"
@@ -357,10 +423,23 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
         </div>
       )}
 
+      {isTwoPlayer && (
+        <div className="w-full flex items-center justify-between px-1 text-xs font-mono font-semibold text-ink-subtle">
+          <span>Pass &amp; Play</span>
+          <span className="text-ink-strong">
+            {result.winner === null
+              ? `${currentTurn}'s turn`
+              : result.winner === 'draw'
+                ? 'Draw'
+                : `${result.winner} won`}
+          </span>
+        </div>
+      )}
+
       <div className="w-full aspect-square bg-subtle border border-line rounded-xl p-2.5 grid grid-cols-3 grid-rows-3 gap-2 select-none">
         {board.map((cell, idx) => {
           const isWinCell = result.line?.includes(idx) ?? false;
-          const aiWon = result.winner === aiMark;
+          const aiWon = !isTwoPlayer && result.winner === aiMark;
           return (
             <button
               key={idx}
@@ -406,9 +485,9 @@ export function TicTacToeGame({ hideStats, fullscreen }: TicTacToeGameProps) {
 
       <GameEndModal
         open={endModalOpen && result.winner !== null}
-        outcome={result.winner === aiMark ? 'lost' : 'won'}
+        outcome={!isTwoPlayer && result.winner === aiMark ? 'lost' : 'won'}
         title={modalTitle}
-        metric={`${wins}W · ${draws}D · ${losses}L`}
+        metric={modalMetric}
         onClose={() => setEndModalOpen(false)}
         onRestart={() => startNewRound()}
       />

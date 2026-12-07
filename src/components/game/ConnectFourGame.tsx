@@ -21,21 +21,26 @@ const COLS = 7;
 const COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
 
 type Disc = 0 | 1 | 2;
-type AiLevel = 'easy' | 'medium' | 'hard';
+type GameMode = 'easy' | 'medium' | 'hard' | '2p';
 
-function normalizeLevel(value: unknown): AiLevel {
-  if (value === 'easy' || value === 'medium' || value === 'hard') return value;
+function normalizeLevel(value: unknown): GameMode {
+  if (value === 'easy' || value === 'medium' || value === 'hard' || value === '2p') {
+    return value;
+  }
   if (value === 'smart') return 'medium';
   return 'hard';
 }
 
 interface ConnectFourSession {
   board: Disc[][];
-  difficulty: AiLevel;
+  difficulty: GameMode;
   playerDisc: 1 | 2;
   wins: number;
   draws: number;
   losses: number;
+  p1Wins?: number;
+  p2Draws?: number;
+  p2Wins?: number;
 }
 
 function createEmptyBoard(): Disc[][] {
@@ -203,7 +208,7 @@ function alphabeta(
 function pickConnectFourMove(
   board: Disc[][],
   aiDisc: 1 | 2,
-  difficulty: AiLevel
+  difficulty: Exclude<GameMode, '2p'>
 ): number {
   const humanDisc: 1 | 2 = aiDisc === 1 ? 2 : 1;
   const validCols = COL_ORDER.filter((c) => getDropRow(board, c) !== -1);
@@ -292,7 +297,7 @@ function pickConnectFourMove(
 export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps) {
   const saved = useRef(loadGameSession<ConnectFourSession>('connect-four')).current;
 
-  const [difficulty, setDifficulty] = useState<AiLevel>(() =>
+  const [difficulty, setDifficulty] = useState<GameMode>(() =>
     normalizeLevel(saved?.difficulty)
   );
   const [playerDisc, setPlayerDisc] = useState<1 | 2>(saved?.playerDisc ?? 1);
@@ -304,17 +309,21 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
   const [wins, setWins] = useState<number>(saved?.wins ?? 0);
   const [draws, setDraws] = useState<number>(saved?.draws ?? 0);
   const [losses, setLosses] = useState<number>(saved?.losses ?? 0);
+  const [p1Wins, setP1Wins] = useState<number>(saved?.p1Wins ?? 0);
+  const [p2Draws, setP2Draws] = useState<number>(saved?.p2Draws ?? 0);
+  const [p2Wins, setP2Wins] = useState<number>(saved?.p2Wins ?? 0);
   const [hoverCol, setHoverCol] = useState<number | null>(null);
   const [lastMove, setLastMove] = useState<{ r: number; c: number } | null>(null);
 
   const result = checkWinner(board);
   const [endModalOpen, setEndModalOpen] = useState<boolean>(result.winner !== null);
 
+  const isTwoPlayer = difficulty === '2p';
   const aiDisc: 1 | 2 = playerDisc === 1 ? 2 : 1;
   const count1 = board.flat().filter((v) => v === 1).length;
   const count2 = board.flat().filter((v) => v === 2).length;
   const currentTurn: 1 | 2 = count1 === count2 ? 1 : 2;
-  const isAiTurn = result.winner === null && currentTurn === aiDisc;
+  const isAiTurn = !isTwoPlayer && result.winner === null && currentTurn === aiDisc;
 
   const latestRef = useRef<ConnectFourSession>({
     board,
@@ -323,15 +332,43 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
     wins,
     draws,
     losses,
+    p1Wins,
+    p2Draws,
+    p2Wins,
   });
-  latestRef.current = { board, difficulty, playerDisc, wins, draws, losses };
+  latestRef.current = {
+    board,
+    difficulty,
+    playerDisc,
+    wins,
+    draws,
+    losses,
+    p1Wins,
+    p2Draws,
+    p2Wins,
+  };
 
   useEffect(() => {
     saveGameSession('connect-four', latestRef.current);
-  }, [board, difficulty, playerDisc, wins, draws, losses]);
+  }, [board, difficulty, playerDisc, wins, draws, losses, p1Wins, p2Draws, p2Wins]);
 
   const finishMatch = useCallback(
     (winner: 1 | 2 | 'draw') => {
+      if (isTwoPlayer) {
+        if (winner === 1) {
+          setP1Wins((w) => w + 1);
+          playWinSound();
+        } else if (winner === 2) {
+          setP2Wins((w) => w + 1);
+          playWinSound();
+        } else {
+          setP2Draws((d) => d + 1);
+          playFlagSound(false);
+        }
+        setEndModalOpen(true);
+        return;
+      }
+
       if (winner === playerDisc) {
         setWins((w) => w + 1);
         playWinSound();
@@ -344,11 +381,11 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
       }
       setEndModalOpen(true);
     },
-    [playerDisc]
+    [isTwoPlayer, playerDisc]
   );
 
   useEffect(() => {
-    if (!isAiTurn) return;
+    if (difficulty === '2p' || !isAiTurn) return;
     const timer = window.setTimeout(() => {
       const copy = board.map((row) => [...row]);
       const col = pickConnectFourMove(copy, aiDisc, difficulty);
@@ -385,8 +422,9 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
       if (result.winner !== null || isAiTurn) return;
       const row = getDropRow(board, col);
       if (row === -1) return;
+      const disc = isTwoPlayer ? currentTurn : playerDisc;
       const next = board.map((r) => [...r]);
-      next[row][col] = playerDisc;
+      next[row][col] = disc;
       setBoard(next);
       setLastMove({ r: row, c: col });
 
@@ -394,10 +432,10 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
       if (nextResult.winner) {
         finishMatch(nextResult.winner);
       } else {
-        playRevealSound(true);
+        playRevealSound(disc === 1);
       }
     },
-    [board, finishMatch, isAiTurn, playerDisc, result.winner]
+    [board, currentTurn, finishMatch, isAiTurn, isTwoPlayer, playerDisc, result.winner]
   );
 
   useEffect(() => {
@@ -423,18 +461,28 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [endModalOpen, result.winner, startNewRound]);
 
-  const difficultyOptions: SelectOption<AiLevel>[] = [
+  const difficultyOptions: SelectOption<GameMode>[] = [
     { value: 'easy', label: 'Easy' },
     { value: 'medium', label: 'Medium' },
     { value: 'hard', label: 'Hard' },
+    { value: '2p', label: '2 Players' },
   ];
 
-  const modalTitle =
-    result.winner === playerDisc
+  const modalTitle = isTwoPlayer
+    ? result.winner === 1
+      ? 'Player 1 Won'
+      : result.winner === 2
+        ? 'Player 2 Won'
+        : 'Draw'
+    : result.winner === playerDisc
       ? 'You Won'
       : result.winner === 'draw'
         ? 'Draw'
         : 'AI Won';
+
+  const modalMetric = isTwoPlayer
+    ? `P1 ${p1Wins} · ${p2Draws}D · P2 ${p2Wins}`
+    : `${wins}W · ${draws}D · ${losses}L`;
 
   const previewRow =
     hoverCol !== null && result.winner === null && !isAiTurn
@@ -446,11 +494,19 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-2">
           {!hideStats ? (
-            <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
-              <span className="text-ink-strong">{wins}W</span>
-              <span className="text-ink-subtle">{draws}D</span>
-              <span className="text-ink-muted">{losses}L</span>
-            </div>
+            isTwoPlayer ? (
+              <div className="flex items-center gap-2 font-mono tabular-nums text-xs font-semibold">
+                <span className="text-ink-strong">P1 {p1Wins}</span>
+                <span className="text-ink-subtle">{p2Draws}D</span>
+                <span className="text-ink-muted">P2 {p2Wins}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
+                <span className="text-ink-strong">{wins}W</span>
+                <span className="text-ink-subtle">{draws}D</span>
+                <span className="text-ink-muted">{losses}L</span>
+              </div>
+            )
           ) : (
             <div />
           )}
@@ -460,19 +516,21 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
               value={difficulty}
               options={difficultyOptions}
               onChange={(nextDiff) => startNewRound(playerDisc, nextDiff)}
-              ariaLabel="Select Connect Four AI difficulty"
-              className="w-24 sm:w-28"
+              ariaLabel="Select Connect Four mode or AI difficulty"
+              className="w-28 sm:w-32"
             />
 
-            <button
-              type="button"
-              onClick={() => startNewRound(playerDisc === 1 ? 2 : 1, difficulty)}
-              aria-label={`Play ${playerDisc === 1 ? '2nd' : '1st'}`}
-              title={`Going ${playerDisc === 1 ? '1st' : '2nd'} (click to switch)`}
-              className="h-9 px-2.5 rounded-lg border border-line bg-surface hover:bg-hover hover:border-line-strong font-mono text-xs font-semibold text-ink-strong transition-colors cursor-pointer"
-            >
-              {playerDisc === 1 ? '1st' : '2nd'}
-            </button>
+            {!isTwoPlayer && (
+              <button
+                type="button"
+                onClick={() => startNewRound(playerDisc === 1 ? 2 : 1, difficulty)}
+                aria-label={`Play ${playerDisc === 1 ? '2nd' : '1st'}`}
+                title={`Going ${playerDisc === 1 ? '1st' : '2nd'} (click to switch)`}
+                className="h-9 px-2.5 rounded-lg border border-line bg-surface hover:bg-hover hover:border-line-strong font-mono text-xs font-semibold text-ink-strong transition-colors cursor-pointer"
+              >
+                {playerDisc === 1 ? '1st' : '2nd'}
+              </button>
+            )}
 
             <IconButton
               variant="solid"
@@ -486,6 +544,26 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
         </div>
       )}
 
+      {isTwoPlayer && (
+        <div className="w-full flex items-center justify-between px-1 text-xs font-mono font-semibold text-ink-subtle">
+          <span>Pass &amp; Play</span>
+          <span className="flex items-center gap-1.5 text-ink-strong">
+            <span
+              className={`inline-flex items-center justify-center w-3 h-3 rounded-full ${
+                (result.winner === 1 || (result.winner === null && currentTurn === 1))
+                  ? 'bg-accent'
+                  : 'bg-surface border-2 border-ink-strong'
+              }`}
+            />
+            {result.winner === null
+              ? `Player ${currentTurn}'s turn`
+              : result.winner === 'draw'
+                ? 'Draw'
+                : `Player ${result.winner} won`}
+          </span>
+        </div>
+      )}
+
       <div
         className="w-full bg-subtle border border-line-strong rounded-xl p-2.5 grid grid-cols-7 gap-1.5 sm:gap-2 select-none"
         onMouseLeave={() => setHoverCol(null)}
@@ -496,7 +574,8 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
               result.line?.some(([wr, wc]) => wr === r && wc === c) ?? false;
             const isPreview = previewRow === r && hoverCol === c;
             const isLast = lastMove?.r === r && lastMove?.c === c;
-            const isPlayerCell = cell === playerDisc;
+            const isSolidDisc = isTwoPlayer ? cell === 1 : cell === playerDisc;
+            const isAiLossWin = !isTwoPlayer && isWin && !isSolidDisc;
 
             return (
               <button
@@ -511,19 +590,25 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
                     ? isPreview
                       ? 'bg-hover-strong border border-line-strong cursor-pointer'
                       : 'bg-surface border border-line cursor-pointer'
-                    : isPlayerCell
+                    : isSolidDisc
                       ? `bg-accent text-accent-fg border border-transparent ${
                           isLast ? 'animate-card-enter' : ''
                         } ${isWin ? 'ring-2 ring-line-focus ring-offset-2 ring-offset-subtle' : ''}`
                       : `bg-surface border-[3px] border-ink-strong text-ink-strong ${
                           isLast ? 'animate-card-enter' : ''
-                        } ${isWin ? 'bg-danger border-danger-icon text-danger-icon' : ''}`
+                        } ${
+                          isAiLossWin
+                            ? 'bg-danger border-danger-icon text-danger-icon'
+                            : isWin
+                              ? 'ring-2 ring-line-focus ring-offset-2 ring-offset-subtle'
+                              : ''
+                        }`
                 }`}
               >
-                {cell !== 0 && !isPlayerCell && (
+                {cell !== 0 && !isSolidDisc && (
                   <span
                     className={`w-2.5 h-2.5 rounded-full ${
-                      isWin ? 'bg-danger-icon' : 'bg-ink-strong'
+                      isAiLossWin ? 'bg-danger-icon' : 'bg-ink-strong'
                     }`}
                   />
                 )}
@@ -535,9 +620,9 @@ export function ConnectFourGame({ hideStats, fullscreen }: ConnectFourGameProps)
 
       <GameEndModal
         open={endModalOpen && result.winner !== null}
-        outcome={result.winner === aiDisc ? 'lost' : 'won'}
+        outcome={!isTwoPlayer && result.winner === aiDisc ? 'lost' : 'won'}
         title={modalTitle}
-        metric={`${wins}W · ${draws}D · ${losses}L`}
+        metric={modalMetric}
         onClose={() => setEndModalOpen(false)}
         onRestart={() => startNewRound()}
       />

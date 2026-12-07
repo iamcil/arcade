@@ -18,22 +18,27 @@ interface GomokuGameProps {
 
 const SIZE = 15;
 type Stone = 0 | 1 | 2; // 0 = empty, 1 = black, 2 = white
-type AiLevel = 'easy' | 'medium' | 'hard';
+type GameMode = 'easy' | 'medium' | 'hard' | '2p';
 
-function normalizeLevel(value: unknown): AiLevel {
-  if (value === 'easy' || value === 'medium' || value === 'hard') return value;
+function normalizeLevel(value: unknown): GameMode {
+  if (value === 'easy' || value === 'medium' || value === 'hard' || value === '2p') {
+    return value;
+  }
   if (value === 'smart') return 'medium';
   return 'hard';
 }
 
 interface GomokuSession {
   board: Stone[][];
-  difficulty: AiLevel;
+  difficulty: GameMode;
   playerStone: 1 | 2;
   lastMove: { r: number; c: number } | null;
   wins: number;
   draws: number;
   losses: number;
+  p1Wins?: number;
+  p2Draws?: number;
+  p2Wins?: number;
 }
 
 function createEmptyBoard(): Stone[][] {
@@ -184,7 +189,7 @@ function getCandidateMoves(board: Stone[][]): Array<[number, number]> {
 function pickGomokuMove(
   board: Stone[][],
   aiStone: 1 | 2,
-  difficulty: AiLevel
+  difficulty: Exclude<GameMode, '2p'>
 ): [number, number] | null {
   const humanStone: 1 | 2 = aiStone === 1 ? 2 : 1;
   const candidates = getCandidateMoves(board);
@@ -263,7 +268,7 @@ const STAR_POINTS: Array<[number, number]> = [
 export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
   const saved = useRef(loadGameSession<GomokuSession>('gomoku')).current;
 
-  const [difficulty, setDifficulty] = useState<AiLevel>(() =>
+  const [difficulty, setDifficulty] = useState<GameMode>(() =>
     normalizeLevel(saved?.difficulty)
   );
   const [playerStone, setPlayerStone] = useState<1 | 2>(saved?.playerStone ?? 1);
@@ -278,16 +283,21 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
   const [wins, setWins] = useState<number>(saved?.wins ?? 0);
   const [draws, setDraws] = useState<number>(saved?.draws ?? 0);
   const [losses, setLosses] = useState<number>(saved?.losses ?? 0);
+  const [p1Wins, setP1Wins] = useState<number>(saved?.p1Wins ?? 0);
+  const [p2Draws, setP2Draws] = useState<number>(saved?.p2Draws ?? 0);
+  const [p2Wins, setP2Wins] = useState<number>(saved?.p2Wins ?? 0);
   const [hoverCell, setHoverCell] = useState<{ r: number; c: number } | null>(null);
 
   const result = checkWinner(board);
   const [endModalOpen, setEndModalOpen] = useState<boolean>(result.winner !== null);
 
+  const isTwoPlayer = difficulty === '2p';
   const aiStone: 1 | 2 = playerStone === 1 ? 2 : 1;
   const count1 = board.flat().filter((v) => v === 1).length;
   const count2 = board.flat().filter((v) => v === 2).length;
   const currentTurn: 1 | 2 = count1 === count2 ? 1 : 2;
-  const isAiTurn = result.winner === null && currentTurn === aiStone;
+  const isAiTurn = !isTwoPlayer && result.winner === null && currentTurn === aiStone;
+  const activeHoverStone: 1 | 2 = isTwoPlayer ? currentTurn : playerStone;
 
   const latestRef = useRef<GomokuSession>({
     board,
@@ -297,6 +307,9 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
     wins,
     draws,
     losses,
+    p1Wins,
+    p2Draws,
+    p2Wins,
   });
   latestRef.current = {
     board,
@@ -306,14 +319,32 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
     wins,
     draws,
     losses,
+    p1Wins,
+    p2Draws,
+    p2Wins,
   };
 
   useEffect(() => {
     saveGameSession('gomoku', latestRef.current);
-  }, [board, difficulty, playerStone, lastMove, wins, draws, losses]);
+  }, [board, difficulty, playerStone, lastMove, wins, draws, losses, p1Wins, p2Draws, p2Wins]);
 
   const finishMatch = useCallback(
     (winner: 1 | 2 | 'draw') => {
+      if (isTwoPlayer) {
+        if (winner === 1) {
+          setP1Wins((w) => w + 1);
+          playWinSound();
+        } else if (winner === 2) {
+          setP2Wins((w) => w + 1);
+          playWinSound();
+        } else {
+          setP2Draws((d) => d + 1);
+          playFlagSound(false);
+        }
+        setEndModalOpen(true);
+        return;
+      }
+
       if (winner === playerStone) {
         setWins((w) => w + 1);
         playWinSound();
@@ -326,11 +357,11 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
       }
       setEndModalOpen(true);
     },
-    [playerStone]
+    [isTwoPlayer, playerStone]
   );
 
   useEffect(() => {
-    if (!isAiTurn) return;
+    if (difficulty === '2p' || !isAiTurn) return;
     const timer = window.setTimeout(() => {
       const copy = board.map((r) => [...r]);
       const move = pickGomokuMove(copy, aiStone, difficulty);
@@ -364,8 +395,9 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
   const handleIntersectionClick = useCallback(
     (r: number, c: number) => {
       if (result.winner !== null || isAiTurn || board[r][c] !== 0) return;
+      const stone = isTwoPlayer ? currentTurn : playerStone;
       const next = board.map((row) => [...row]);
-      next[r][c] = playerStone;
+      next[r][c] = stone;
       setBoard(next);
       setLastMove({ r, c });
 
@@ -373,10 +405,10 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
       if (nextResult.winner) {
         finishMatch(nextResult.winner);
       } else {
-        playRevealSound(true);
+        playRevealSound(stone === 1);
       }
     },
-    [board, finishMatch, isAiTurn, playerStone, result.winner]
+    [board, currentTurn, finishMatch, isAiTurn, isTwoPlayer, playerStone, result.winner]
   );
 
   useEffect(() => {
@@ -406,29 +438,47 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
   const cellPx = 28;
   const vb = pad * 2 + (SIZE - 1) * cellPx;
 
-  const difficultyOptions: SelectOption<AiLevel>[] = [
+  const difficultyOptions: SelectOption<GameMode>[] = [
     { value: 'easy', label: 'Easy' },
     { value: 'medium', label: 'Medium' },
     { value: 'hard', label: 'Hard' },
+    { value: '2p', label: '2 Players' },
   ];
 
-  const modalTitle =
-    result.winner === playerStone
+  const modalTitle = isTwoPlayer
+    ? result.winner === 1
+      ? 'Black Won'
+      : result.winner === 2
+        ? 'White Won'
+        : 'Draw'
+    : result.winner === playerStone
       ? 'You Won'
       : result.winner === 'draw'
         ? 'Draw'
         : 'AI Won';
+
+  const modalMetric = isTwoPlayer
+    ? `${p1Wins}B · ${p2Draws}D · ${p2Wins}W`
+    : `${wins}W · ${draws}D · ${losses}L`;
 
   return (
     <div className="w-full max-w-[430px] flex flex-col items-center gap-4">
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-2">
           {!hideStats ? (
-            <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
-              <span className="text-ink-strong">{wins}W</span>
-              <span className="text-ink-subtle">{draws}D</span>
-              <span className="text-ink-muted">{losses}L</span>
-            </div>
+            isTwoPlayer ? (
+              <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
+                <span className="text-ink-strong">{p1Wins}B</span>
+                <span className="text-ink-subtle">{p2Draws}D</span>
+                <span className="text-ink-muted">{p2Wins}W</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs font-semibold">
+                <span className="text-ink-strong">{wins}W</span>
+                <span className="text-ink-subtle">{draws}D</span>
+                <span className="text-ink-muted">{losses}L</span>
+              </div>
+            )
           ) : (
             <div />
           )}
@@ -438,25 +488,27 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
               value={difficulty}
               options={difficultyOptions}
               onChange={(nextDiff) => startNewRound(playerStone, nextDiff)}
-              ariaLabel="Select Gomoku AI difficulty"
-              className="w-24 sm:w-28"
+              ariaLabel="Select Gomoku mode or AI difficulty"
+              className="w-28 sm:w-32"
             />
 
-            <button
-              type="button"
-              onClick={() => startNewRound(playerStone === 1 ? 2 : 1, difficulty)}
-              aria-label={`Play as ${playerStone === 1 ? 'White' : 'Black'}`}
-              title={`Playing ${playerStone === 1 ? 'Black (1st)' : 'White (2nd)'}`}
-              className="h-9 w-9 rounded-lg border border-line bg-surface hover:bg-hover hover:border-line-strong flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <span
-                className={`w-4 h-4 rounded-full border ${
-                  playerStone === 1
-                    ? 'bg-neutral-900 border-neutral-500'
-                    : 'bg-white border-neutral-800'
-                }`}
-              />
-            </button>
+            {!isTwoPlayer && (
+              <button
+                type="button"
+                onClick={() => startNewRound(playerStone === 1 ? 2 : 1, difficulty)}
+                aria-label={`Play as ${playerStone === 1 ? 'White' : 'Black'}`}
+                title={`Playing ${playerStone === 1 ? 'Black (1st)' : 'White (2nd)'}`}
+                className="h-9 w-9 rounded-lg border border-line bg-surface hover:bg-hover hover:border-line-strong flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <span
+                  className={`w-4 h-4 rounded-full border ${
+                    playerStone === 1
+                      ? 'bg-neutral-900 border-neutral-500'
+                      : 'bg-white border-neutral-800'
+                  }`}
+                />
+              </button>
+            )}
 
             <IconButton
               variant="solid"
@@ -467,6 +519,26 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
               <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
             </IconButton>
           </div>
+        </div>
+      )}
+
+      {isTwoPlayer && (
+        <div className="w-full flex items-center justify-between px-1 text-xs font-mono font-semibold text-ink-subtle">
+          <span>Pass &amp; Play</span>
+          <span className="flex items-center gap-1.5 text-ink-strong">
+            <span
+              className={`w-3 h-3 rounded-full border ${
+                (result.winner === 1 || (result.winner === null && currentTurn === 1))
+                  ? 'bg-neutral-900 border-neutral-500'
+                  : 'bg-white border-neutral-800'
+              }`}
+            />
+            {result.winner === null
+              ? `${currentTurn === 1 ? 'Black' : 'White'}'s turn`
+              : result.winner === 'draw'
+                ? 'Draw'
+                : `${result.winner === 1 ? 'Black' : 'White'} won`}
+          </span>
         </div>
       )}
 
@@ -537,8 +609,8 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
                       cx={cx}
                       cy={cy}
                       r={10}
-                      fill={playerStone === 1 ? '#171717' : '#ffffff'}
-                      stroke={playerStone === 1 ? '#525252' : '#171717'}
+                      fill={activeHoverStone === 1 ? '#171717' : '#ffffff'}
+                      stroke={activeHoverStone === 1 ? '#525252' : '#171717'}
                       strokeWidth="1.25"
                       opacity={0.45}
                       className="pointer-events-none"
@@ -554,7 +626,9 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
                         fill={stone === 1 ? '#171717' : '#ffffff'}
                         stroke={
                           isWin
-                            ? 'var(--danger-icon)'
+                            ? isTwoPlayer
+                              ? 'var(--border-focus)'
+                              : 'var(--danger-icon)'
                             : stone === 1
                               ? '#525252'
                               : '#171717'
@@ -596,9 +670,9 @@ export function GomokuGame({ hideStats, fullscreen }: GomokuGameProps) {
 
       <GameEndModal
         open={endModalOpen && result.winner !== null}
-        outcome={result.winner === aiStone ? 'lost' : 'won'}
+        outcome={!isTwoPlayer && result.winner === aiStone ? 'lost' : 'won'}
         title={modalTitle}
-        metric={`${wins}W · ${draws}D · ${losses}L`}
+        metric={modalMetric}
         onClose={() => setEndModalOpen(false)}
         onRestart={() => startNewRound()}
       />

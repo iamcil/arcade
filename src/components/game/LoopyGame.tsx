@@ -12,7 +12,7 @@ interface LoopyGameProps {
   fullscreen: boolean;
 }
 
-type LoopySize = '5' | '7' | '9';
+type LoopySize = '5' | '7' | '9' | '11';
 // 0 = empty, 1 = line, 2 = cross
 type EdgeState = 0 | 1 | 2;
 
@@ -156,8 +156,8 @@ function generateLoopy(n: number): (number | null)[][] {
     })
   );
 
-  // Reveal balanced clue subset (~55-62%)
-  const revealRate = n === 5 ? 0.62 : n === 7 ? 0.56 : 0.52;
+  // Reveal balanced clue subset (~48-62%)
+  const revealRate = n === 5 ? 0.62 : n === 7 ? 0.56 : n === 9 ? 0.52 : 0.48;
   const clues: (number | null)[][] = fullCounts.map((row) =>
     row.map((cnt) => {
       const boost = cnt === 3 || cnt === 0 ? 0.16 : cnt === 2 ? 0.04 : -0.06;
@@ -289,7 +289,10 @@ export function LoopyGame({ hideStats, fullscreen }: LoopyGameProps) {
   const saved = useRef(loadGameSession<LoopySession>('loopy')).current;
 
   const initialSize: LoopySize =
-    saved?.size === '5' || saved?.size === '7' || saved?.size === '9'
+    saved?.size === '5' ||
+    saved?.size === '7' ||
+    saved?.size === '9' ||
+    saved?.size === '11'
       ? saved.size
       : '5';
   const initialN = Number(initialSize);
@@ -444,10 +447,15 @@ export function LoopyGame({ hideStats, fullscreen }: LoopyGameProps) {
     { value: '5', label: '5×5' },
     { value: '7', label: '7×7' },
     { value: '9', label: '9×9' },
+    { value: '11', label: '11×11' },
   ];
 
   return (
-    <div className="w-full max-w-[390px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 11 ? 'max-w-[430px]' : 'max-w-[390px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
@@ -548,7 +556,9 @@ export function LoopyGame({ hideStats, fullscreen }: LoopyGameProps) {
                           ? 'var(--text-faint)'
                           : 'var(--text-strong)',
                   }}
-                  className="font-mono font-bold text-lg pointer-events-none select-none"
+                  className={`font-mono font-bold pointer-events-none select-none ${
+                    n >= 11 ? 'text-base' : 'text-lg'
+                  }`}
                 >
                   {clue}
                 </text>

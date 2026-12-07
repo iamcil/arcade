@@ -39,22 +39,27 @@ type Selection =
 
 const FOUNDATION_HINTS = ['♠', '♥', '♣', '♦'];
 
-function dealFreeCell(): FreeCellState {
+function createRawFreeCellDeal(customDeck?: SolitaireCard[]): FreeCellState {
   const suits: Suit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
-  const deck: SolitaireCard[] = [];
-  for (const suit of suits) {
-    for (let rank = 1; rank <= 13; rank++) {
-      deck.push({
-        id: `${suit}-${rank}`,
-        suit,
-        rank,
-        faceUp: true,
-      });
+  let deck: SolitaireCard[];
+  if (customDeck) {
+    deck = customDeck.map((c) => ({ ...c, faceUp: true }));
+  } else {
+    deck = [];
+    for (const suit of suits) {
+      for (let rank = 1; rank <= 13; rank++) {
+        deck.push({
+          id: `${suit}-${rank}`,
+          suit,
+          rank,
+          faceUp: true,
+        });
+      }
     }
-  }
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
   }
 
   const tableau: SolitaireCard[][] = Array.from({ length: 8 }, () => []);
@@ -68,6 +73,312 @@ function dealFreeCell(): FreeCellState {
     tableau,
     moves: 0,
   };
+}
+
+const FC_SUIT_INDEX: Record<Suit, number> = {
+  spades: 0,
+  hearts: 1,
+  clubs: 2,
+  diamonds: 3,
+};
+
+function encodeFcCard(c: SolitaireCard): number {
+  return (FC_SUIT_INDEX[c.suit] << 4) | c.rank;
+}
+
+function fcSuit(code: number): number {
+  return code >> 4;
+}
+
+function fcRank(code: number): number {
+  return code & 15;
+}
+
+function fcRed(code: number): boolean {
+  const s = code >> 4;
+  return s === 1 || s === 3;
+}
+
+interface CompactFreeCell {
+  f: [number, number, number, number];
+  fc: number[]; // length 4, 0 = empty
+  cols: number[][]; // 8 columns
+  steps: number;
+}
+
+function cloneCompactFreeCell(s: CompactFreeCell): CompactFreeCell {
+  return {
+    f: [s.f[0], s.f[1], s.f[2], s.f[3]],
+    fc: s.fc.slice(),
+    cols: s.cols.map((c) => c.slice()),
+    steps: s.steps,
+  };
+}
+
+function isSafeFcHome(code: number, f: [number, number, number, number]): boolean {
+  const s = fcSuit(code);
+  const r = fcRank(code);
+  if (f[s] !== r - 1) return false;
+  if (r <= 2) return true;
+  if (fcRed(code)) return f[0] >= r - 1 && f[2] >= r - 1;
+  return f[1] >= r - 1 && f[3] >= r - 1;
+}
+
+function simplifyFreeCell(s: CompactFreeCell): void {
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for (let i = 0; i < 4; i++) {
+      const code = s.fc[i];
+      if (code !== 0 && isSafeFcHome(code, s.f)) {
+        s.fc[i] = 0;
+        s.f[fcSuit(code)] += 1;
+        moved = true;
+      }
+    }
+    for (let c = 0; c < 8; c++) {
+      const col = s.cols[c];
+      if (col.length === 0) continue;
+      const top = col[col.length - 1];
+      if (isSafeFcHome(top, s.f)) {
+        col.pop();
+        s.f[fcSuit(top)] += 1;
+        moved = true;
+      }
+    }
+  }
+}
+
+function hashCompactFreeCell(s: CompactFreeCell): string {
+  const fcSorted = s.fc.slice().sort((a, b) => a - b).join(',');
+  const colsSorted = s.cols.map((c) => c.join(',')).sort().join(';');
+  return `${s.f.join(',')}|${fcSorted}|${colsSorted}`;
+}
+
+function scoreCompactFreeCell(s: CompactFreeCell): number {
+  const fTotal = s.f[0] + s.f[1] + s.f[2] + s.f[3];
+  const emptyFree = s.fc.filter((c) => c === 0).length;
+  let emptyCols = 0;
+  let orderedPairs = 0;
+  for (let c = 0; c < 8; c++) {
+    const col = s.cols[c];
+    if (col.length === 0) {
+      emptyCols++;
+      continue;
+    }
+    for (let i = 0; i < col.length - 1; i++) {
+      if (fcRed(col[i]) !== fcRed(col[i + 1]) && fcRank(col[i]) === fcRank(col[i + 1]) + 1) {
+        orderedPairs++;
+      }
+    }
+  }
+  return fTotal * 50 + orderedPairs * 8 + emptyCols * 15 + emptyFree * 8 - s.steps;
+}
+
+export function isFreeCellDealWinnable(initial: FreeCellState, maxNodes = 4000): boolean {
+  const start: CompactFreeCell = {
+    f: [
+      initial.foundations[0].length,
+      initial.foundations[1].length,
+      initial.foundations[2].length,
+      initial.foundations[3].length,
+    ],
+    fc: initial.freeCells.map((c) => (c ? encodeFcCard(c) : 0)),
+    cols: initial.tableau.map((col) => col.map(encodeFcCard)),
+    steps: 0,
+  };
+
+  simplifyFreeCell(start);
+
+  const isDone = (s: CompactFreeCell): boolean => {
+    if (s.f[0] + s.f[1] + s.f[2] + s.f[3] === 52) return true;
+    return s.cols.every((col) => {
+      for (let i = 0; i < col.length - 1; i++) {
+        if (fcRank(col[i]) <= fcRank(col[i + 1])) return false;
+      }
+      return true;
+    });
+  };
+
+  if (isDone(start)) return true;
+
+  const heap: Array<{ state: CompactFreeCell; score: number }> = [
+    { state: start, score: scoreCompactFreeCell(start) },
+  ];
+  const push = (item: { state: CompactFreeCell; score: number }) => {
+    heap.push(item);
+    let idx = heap.length - 1;
+    while (idx > 0) {
+      const p = (idx - 1) >> 1;
+      if (heap[p].score >= heap[idx].score) break;
+      [heap[p], heap[idx]] = [heap[idx], heap[p]];
+      idx = p;
+    }
+  };
+  const pop = (): CompactFreeCell | undefined => {
+    if (heap.length === 0) return undefined;
+    const top = heap[0].state;
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      let idx = 0;
+      const n = heap.length;
+      while (true) {
+        let best = idx;
+        const l = idx * 2 + 1;
+        const r = l + 1;
+        if (l < n && heap[l].score > heap[best].score) best = l;
+        if (r < n && heap[r].score > heap[best].score) best = r;
+        if (best === idx) break;
+        [heap[idx], heap[best]] = [heap[best], heap[idx]];
+        idx = best;
+      }
+    }
+    return top;
+  };
+
+  const visited = new Set<string>([hashCompactFreeCell(start)]);
+  let expanded = 0;
+
+  const enqueue = (next: CompactFreeCell): boolean => {
+    simplifyFreeCell(next);
+    if (isDone(next)) return true;
+    const h = hashCompactFreeCell(next);
+    if (!visited.has(h)) {
+      visited.add(h);
+      push({ state: next, score: scoreCompactFreeCell(next) });
+    }
+    return false;
+  };
+
+  while (heap.length > 0 && expanded < maxNodes) {
+    const cur = pop()!;
+    expanded++;
+
+    const emptyFree = cur.fc.filter((c) => c === 0).length;
+    const emptyCols = cur.cols.filter((c) => c.length === 0).length;
+    const firstEmptyFree = cur.fc.indexOf(0);
+    const firstEmptyCol = cur.cols.findIndex((c) => c.length === 0);
+
+    // 1. FreeCell -> Foundation or Tableau
+    for (let i = 0; i < 4; i++) {
+      const code = cur.fc[i];
+      if (code === 0) continue;
+      const s = fcSuit(code);
+      const r = fcRank(code);
+      if (cur.f[s] === r - 1) {
+        const next = cloneCompactFreeCell(cur);
+        next.fc[i] = 0;
+        next.f[s] += 1;
+        next.steps += 1;
+        if (enqueue(next)) return true;
+      }
+      for (let dst = 0; dst < 8; dst++) {
+        const dstCol = cur.cols[dst];
+        if (dstCol.length === 0) {
+          if (dst !== firstEmptyCol) continue;
+        } else {
+          const top = dstCol[dstCol.length - 1];
+          if (fcRed(top) === fcRed(code) || fcRank(top) !== r + 1) continue;
+        }
+        const next = cloneCompactFreeCell(cur);
+        next.fc[i] = 0;
+        next.cols[dst].push(code);
+        next.steps += 1;
+        if (enqueue(next)) return true;
+      }
+    }
+
+    // 2. Tableau -> Foundation, Tableau, or FreeCell
+    for (let src = 0; src < 8; src++) {
+      const srcCol = cur.cols[src];
+      if (srcCol.length === 0) continue;
+      const top = srcCol[srcCol.length - 1];
+
+      // To Foundation
+      if (cur.f[fcSuit(top)] === fcRank(top) - 1) {
+        const next = cloneCompactFreeCell(cur);
+        next.cols[src].pop();
+        next.f[fcSuit(top)] += 1;
+        next.steps += 1;
+        if (enqueue(next)) return true;
+      }
+
+      // Find maximal ordered run at tail of srcCol
+      let runStart = srcCol.length - 1;
+      while (
+        runStart > 0 &&
+        fcRed(srcCol[runStart - 1]) !== fcRed(srcCol[runStart]) &&
+        fcRank(srcCol[runStart - 1]) === fcRank(srcCol[runStart]) + 1
+      ) {
+        runStart--;
+      }
+
+      // Move ordered sub-run (or single card) to another column
+      for (let idx = runStart; idx < srcCol.length; idx++) {
+        const len = srcCol.length - idx;
+        const moving = srcCol[idx];
+        for (let dst = 0; dst < 8; dst++) {
+          if (dst === src) continue;
+          const dstCol = cur.cols[dst];
+          const targetEmpty = dstCol.length === 0;
+          if (targetEmpty) {
+            if (dst !== firstEmptyCol || idx === 0) continue;
+          } else {
+            const dstTop = dstCol[dstCol.length - 1];
+            if (fcRed(dstTop) === fcRed(moving) || fcRank(dstTop) !== fcRank(moving) + 1) {
+              continue;
+            }
+          }
+          const usableEmpty = Math.max(0, targetEmpty ? emptyCols - 1 : emptyCols);
+          const limit = (1 + emptyFree) * Math.pow(2, usableEmpty);
+          if (len > limit) continue;
+
+          const next = cloneCompactFreeCell(cur);
+          const slice = next.cols[src].splice(idx);
+          next.cols[dst].push(...slice);
+          next.steps += 1;
+          if (enqueue(next)) return true;
+        }
+      }
+
+      // Top card to first empty FreeCell
+      if (firstEmptyFree !== -1) {
+        const next = cloneCompactFreeCell(cur);
+        next.fc[firstEmptyFree] = next.cols[src].pop()!;
+        next.steps += 1;
+        if (enqueue(next)) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function buildGuaranteedWinnableFreeCellFallback(): FreeCellState {
+  const suits: Suit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
+  const deck: SolitaireCard[] = [];
+  for (let rank = 13; rank >= 1; rank--) {
+    for (const suit of suits) {
+      deck.push({
+        id: `${suit}-${rank}`,
+        suit,
+        rank,
+        faceUp: true,
+      });
+    }
+  }
+  return createRawFreeCellDeal(deck);
+}
+
+function dealFreeCell(): FreeCellState {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const deal = createRawFreeCellDeal();
+    if (isFreeCellDealWinnable(deal)) {
+      return deal;
+    }
+  }
+  return buildGuaranteedWinnableFreeCellFallback();
 }
 
 function cloneFreeCell(s: FreeCellState): FreeCellState {

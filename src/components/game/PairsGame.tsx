@@ -9,11 +9,17 @@ import {
   Feather,
   Flame,
   Footprints,
+  Gem,
+  Heart,
+  Hourglass,
   Key,
+  Leaf,
   Moon,
   Pause,
   Play,
   RotateCcw,
+  Shield,
+  Sparkles,
   Sun,
   Timer,
   Zap,
@@ -30,7 +36,7 @@ interface PairsGameProps {
   fullscreen: boolean;
 }
 
-type PairsLayout = '4x4' | '6x4';
+type PairsLayout = '4x4' | '6x4' | '6x6';
 
 const CARD_ICONS = [
   Anchor,
@@ -41,8 +47,14 @@ const CARD_ICONS = [
   Diamond,
   Feather,
   Flame,
+  Gem,
+  Heart,
+  Hourglass,
   Key,
+  Leaf,
   Moon,
+  Shield,
+  Sparkles,
   Sun,
   Zap,
 ];
@@ -61,7 +73,7 @@ function createShuffledDeck(layout: PairsLayout): {
   deck: number[];
   matched: boolean[];
 } {
-  const pairCount = layout === '4x4' ? 8 : 12;
+  const pairCount = layout === '4x4' ? 8 : layout === '6x4' ? 12 : 18;
   const deck: number[] = [];
   for (let i = 0; i < pairCount; i++) {
     deck.push(i, i);
@@ -77,8 +89,11 @@ export function PairsGame({ hideStats, fullscreen }: PairsGameProps) {
   const saved = useRef(loadGameSession<PairsSession>('pairs')).current;
 
   const initialLayout: PairsLayout =
-    saved?.layout === '4x4' || saved?.layout === '6x4' ? saved.layout : '4x4';
-  const expectedLen = initialLayout === '4x4' ? 16 : 24;
+    saved?.layout === '4x4' || saved?.layout === '6x4' || saved?.layout === '6x6'
+      ? saved.layout
+      : '4x4';
+  const expectedLen =
+    initialLayout === '4x4' ? 16 : initialLayout === '6x4' ? 24 : 36;
   const initialDeal = useRef(
     saved?.deck?.length === expectedLen && saved?.matched?.length === expectedLen
       ? { deck: saved.deck, matched: saved.matched }
@@ -248,12 +263,17 @@ export function PairsGame({ hideStats, fullscreen }: PairsGameProps) {
   const layoutOptions: SelectOption<PairsLayout>[] = [
     { value: '4x4', label: '4×4' },
     { value: '6x4', label: '6×4' },
+    { value: '6x6', label: '6×6' },
   ];
 
   return (
     <div
       className={`w-full ${
-        layout === '6x4' ? 'max-w-[460px]' : 'max-w-[360px]'
+        layout === '6x6'
+          ? 'max-w-[440px]'
+          : layout === '6x4'
+            ? 'max-w-[460px]'
+            : 'max-w-[360px]'
       } flex flex-col items-center gap-4`}
     >
       {!fullscreen && (
@@ -316,7 +336,11 @@ export function PairsGame({ hideStats, fullscreen }: PairsGameProps) {
 
       <div
         className={`relative w-full grid gap-2 select-none ${
-          layout === '6x4' ? 'grid-cols-4 sm:grid-cols-6' : 'grid-cols-4'
+          layout === '6x6'
+            ? 'grid-cols-6'
+            : layout === '6x4'
+              ? 'grid-cols-4 sm:grid-cols-6'
+              : 'grid-cols-4'
         }`}
       >
         {deck.map((symbolIdx, idx) => {
@@ -340,7 +364,14 @@ export function PairsGame({ hideStats, fullscreen }: PairsGameProps) {
               }`}
             >
               {isFaceUp ? (
-                <Icon className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
+                <Icon
+                  className={
+                    layout === '6x6'
+                      ? 'w-5 h-5 sm:w-6 sm:h-6'
+                      : 'w-6 h-6 sm:w-7 sm:h-7'
+                  }
+                  strokeWidth={1.75}
+                />
               ) : (
                 <span className="w-2 h-2 rounded-full bg-line-strong" />
               )}

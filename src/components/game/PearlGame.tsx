@@ -12,7 +12,7 @@ interface PearlGameProps {
   fullscreen: boolean;
 }
 
-type PearlSize = '6' | '8';
+type PearlSize = '6' | '8' | '10' | '12';
 type PearlType = 'W' | 'B' | null;
 // 0 = empty, 1 = line, 2 = cross
 type EdgeState = 0 | 1 | 2;
@@ -295,7 +295,12 @@ export function PearlGame({ hideStats, fullscreen }: PearlGameProps) {
   const saved = useRef(loadGameSession<PearlSession>('pearl')).current;
 
   const initialSize: PearlSize =
-    saved?.size === '6' || saved?.size === '8' ? saved.size : '6';
+    saved?.size === '6' ||
+    saved?.size === '8' ||
+    saved?.size === '10' ||
+    saved?.size === '12'
+      ? saved.size
+      : '6';
   const initialN = Number(initialSize);
 
   const [size, setSize] = useState<PearlSize>(initialSize);
@@ -498,10 +503,16 @@ export function PearlGame({ hideStats, fullscreen }: PearlGameProps) {
   const sizeOptions: SelectOption<PearlSize>[] = [
     { value: '6', label: '6×6' },
     { value: '8', label: '8×8' },
+    { value: '10', label: '10×10' },
+    { value: '12', label: '12×12' },
   ];
 
   return (
-    <div className="w-full max-w-[390px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 12 ? 'max-w-[440px]' : n >= 10 ? 'max-w-[410px]' : 'max-w-[390px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
@@ -755,7 +766,7 @@ export function PearlGame({ hideStats, fullscreen }: PearlGameProps) {
                   key={`pearl-${r}-${c}`}
                   cx={cx}
                   cy={cy}
-                  r={n === 8 ? 10 : 11}
+                  r={n >= 12 ? 9 : n >= 8 ? 10 : 11}
                   style={{
                     fill:
                       pearl === 'B'

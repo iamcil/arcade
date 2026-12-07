@@ -12,7 +12,7 @@ interface NurikabeGameProps {
   fullscreen: boolean;
 }
 
-type NurikabeSize = '5' | '7' | '9';
+type NurikabeSize = '5' | '7' | '9' | '11';
 // 0 = unmarked, 1 = sea (black), 2 = island dot (helper)
 type NurikabeMark = 0 | 1 | 2;
 
@@ -66,11 +66,154 @@ function getWhiteComponents(sea: boolean[][]): Array<Array<[number, number]>> {
   return comps;
 }
 
+function evaluateNurikabe(clues: (number | null)[][], marks: NurikabeMark[][]): {
+  pools: boolean[][];
+  islandsValid: boolean;
+  seaConnected: boolean;
+  solved: boolean;
+} {
+  const n = clues.length;
+  const isSea = marks.map((row) => row.map((m) => m === 1));
+  const pools = Array.from({ length: n }, () => Array(n).fill(false));
+  let hasPool = false;
+
+  for (let r = 0; r < n - 1; r++) {
+    for (let c = 0; c < n - 1; c++) {
+      if (isSea[r][c] && isSea[r + 1][c] && isSea[r][c + 1] && isSea[r + 1][c + 1]) {
+        hasPool = true;
+        pools[r][c] = true;
+        pools[r + 1][c] = true;
+        pools[r][c + 1] = true;
+        pools[r + 1][c + 1] = true;
+      }
+    }
+  }
+
+  // Check sea connectivity
+  let seaTotal = 0;
+  let seaStart: [number, number] | null = null;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (isSea[r][c]) {
+        seaTotal++;
+        if (!seaStart) seaStart = [r, c];
+      }
+    }
+  }
+
+  let seaConnected = false;
+  if (seaStart) {
+    const vis = Array.from({ length: n }, () => Array(n).fill(false));
+    const q: Array<[number, number]> = [seaStart];
+    vis[seaStart[0]][seaStart[1]] = true;
+    let seen = 0;
+    while (q.length > 0) {
+      const [r, c] = q.shift()!;
+      seen++;
+      for (const [dr, dc] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < n && nc >= 0 && nc < n && isSea[nr][nc] && !vis[nr][nc]) {
+          vis[nr][nc] = true;
+          q.push([nr, nc]);
+        }
+      }
+    }
+    seaConnected = seen === seaTotal;
+  }
+
+  // Check every white island has exactly 1 clue equal to its area
+  const whiteComps = getWhiteComponents(isSea);
+  const islandsValid =
+    whiteComps.length > 0 &&
+    whiteComps.every((comp) => {
+      const clueVals = comp
+        .map(([r, c]) => clues[r][c])
+        .filter((v): v is number => v !== null);
+      return clueVals.length === 1 && clueVals[0] === comp.length;
+    });
+
+  return {
+    pools,
+    islandsValid,
+    seaConnected,
+    solved: !hasPool && seaConnected && islandsValid,
+  };
+}
+
+function buildFallbackNurikabe(n: number): (number | null)[][] {
+  const clues: (number | null)[][] = Array.from({ length: n }, () =>
+    Array<number | null>(n).fill(null)
+  );
+  if (n === 5) {
+    clues[0][0] = 2;
+    clues[0][4] = 2;
+    clues[2][0] = 3;
+    clues[2][4] = 3;
+    return clues;
+  }
+  if (n === 7) {
+    clues[0][0] = 2;
+    clues[0][3] = 2;
+    clues[0][6] = 1;
+    clues[2][0] = 3;
+    clues[2][3] = 3;
+    clues[2][6] = 3;
+    clues[5][0] = 2;
+    clues[5][3] = 2;
+    clues[5][6] = 3;
+    return clues;
+  }
+  if (n === 9) {
+    // Verified 9x9 pattern
+    clues[0][0] = 2;
+    clues[0][3] = 2;
+    clues[0][6] = 3;
+    clues[2][0] = 3;
+    clues[2][3] = 3;
+    clues[2][6] = 3;
+    clues[3][5] = 1;
+    clues[5][0] = 2;
+    clues[5][3] = 2;
+    clues[5][6] = 3;
+    clues[7][0] = 2;
+    clues[7][3] = 2;
+    clues[7][6] = 2;
+    return clues;
+  }
+  // Verified 11x11 pattern
+  clues[0][0] = 3;
+  clues[0][4] = 3;
+  clues[0][8] = 3;
+  clues[2][1] = 2;
+  clues[2][4] = 3;
+  clues[2][8] = 3;
+  clues[4][0] = 3;
+  clues[4][4] = 3;
+  clues[4][8] = 2;
+  clues[6][1] = 2;
+  clues[6][4] = 3;
+  clues[6][8] = 3;
+  clues[8][0] = 3;
+  clues[8][4] = 3;
+  clues[8][8] = 2;
+  clues[10][0] = 3;
+  clues[10][4] = 3;
+  clues[10][8] = 3;
+  return clues;
+}
+
 function generateNurikabe(n: number): (number | null)[][] {
   let bestClues: (number | null)[][] | null = null;
   let bestScore = -Infinity;
+  const maxAttempts = n >= 11 ? 24 : 60;
 
-  for (let attempt = 0; attempt < 28; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const sea = Array.from({ length: n }, () => Array(n).fill(false));
     const sr = Math.floor(Math.random() * n);
     const sc = Math.floor(Math.random() * n);
@@ -157,122 +300,45 @@ function generateNurikabe(n: number): (number | null)[][] {
 
     const finalComps = getWhiteComponents(sea);
     if (finalComps.length < 3) continue;
+    const clues: (number | null)[][] = Array.from({ length: n }, () =>
+      Array<number | null>(n).fill(null)
+    );
+    for (const comp of finalComps) {
+      const [cr, cc] = comp[Math.floor(Math.random() * comp.length)];
+      clues[cr][cc] = comp.length;
+    }
+
+    // Verify the constructed sea grid strictly solves the generated clues
+    const seaMarks: NurikabeMark[][] = sea.map((row) =>
+      row.map((isSeaCell) => (isSeaCell ? 1 : 0))
+    );
+    if (!evaluateNurikabe(clues, seaMarks).solved) continue;
+
     const ones = finalComps.filter((c) => c.length === 1).length;
     const tooBig = finalComps.filter((c) => c.length > 9).length;
     const score = finalComps.length * 4 - ones * 3 - tooBig * 10;
 
     if (score > bestScore) {
       bestScore = score;
-      const clues: (number | null)[][] = Array.from({ length: n }, () =>
-        Array<number | null>(n).fill(null)
-      );
-      for (const comp of finalComps) {
-        const [cr, cc] = comp[Math.floor(Math.random() * comp.length)];
-        clues[cr][cc] = comp.length;
-      }
       bestClues = clues;
     }
   }
 
-  return (
-    bestClues ??
-    Array.from({ length: n }, (_, r) =>
-      Array.from({ length: n }, (_, c) =>
-        r === 0 && c === 0 ? 2 : r === n - 1 && c === n - 1 ? 2 : null
-      )
-    )
-  );
+  return bestClues ?? buildFallbackNurikabe(n);
 }
 
 function createEmptyMarks(n: number): NurikabeMark[][] {
   return Array.from({ length: n }, () => Array<NurikabeMark>(n).fill(0));
 }
 
-function evaluateNurikabe(clues: (number | null)[][], marks: NurikabeMark[][]): {
-  pools: boolean[][];
-  islandsValid: boolean;
-  seaConnected: boolean;
-  solved: boolean;
-} {
-  const n = clues.length;
-  const isSea = marks.map((row) => row.map((m) => m === 1));
-  const pools = Array.from({ length: n }, () => Array(n).fill(false));
-  let hasPool = false;
-
-  for (let r = 0; r < n - 1; r++) {
-    for (let c = 0; c < n - 1; c++) {
-      if (isSea[r][c] && isSea[r + 1][c] && isSea[r][c + 1] && isSea[r + 1][c + 1]) {
-        hasPool = true;
-        pools[r][c] = true;
-        pools[r + 1][c] = true;
-        pools[r][c + 1] = true;
-        pools[r + 1][c + 1] = true;
-      }
-    }
-  }
-
-  // Check sea connectivity
-  let seaTotal = 0;
-  let seaStart: [number, number] | null = null;
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      if (isSea[r][c]) {
-        seaTotal++;
-        if (!seaStart) seaStart = [r, c];
-      }
-    }
-  }
-
-  let seaConnected = false;
-  if (seaStart) {
-    const vis = Array.from({ length: n }, () => Array(n).fill(false));
-    const q: Array<[number, number]> = [seaStart];
-    vis[seaStart[0]][seaStart[1]] = true;
-    let seen = 0;
-    while (q.length > 0) {
-      const [r, c] = q.shift()!;
-      seen++;
-      for (const [dr, dc] of [
-        [-1, 0],
-        [1, 0],
-        [0, -1],
-        [0, 1],
-      ]) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr >= 0 && nr < n && nc >= 0 && nc < n && isSea[nr][nc] && !vis[nr][nc]) {
-          vis[nr][nc] = true;
-          q.push([nr, nc]);
-        }
-      }
-    }
-    seaConnected = seen === seaTotal;
-  }
-
-  // Check every white island has exactly 1 clue equal to its area
-  const whiteComps = getWhiteComponents(isSea);
-  const islandsValid =
-    whiteComps.length > 0 &&
-    whiteComps.every((comp) => {
-      const clueVals = comp
-        .map(([r, c]) => clues[r][c])
-        .filter((v): v is number => v !== null);
-      return clueVals.length === 1 && clueVals[0] === comp.length;
-    });
-
-  return {
-    pools,
-    islandsValid,
-    seaConnected,
-    solved: !hasPool && seaConnected && islandsValid,
-  };
-}
-
 export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
   const saved = useRef(loadGameSession<NurikabeSession>('nurikabe')).current;
 
   const initialSize: NurikabeSize =
-    saved?.size === '5' || saved?.size === '7' || saved?.size === '9'
+    saved?.size === '5' ||
+    saved?.size === '7' ||
+    saved?.size === '9' ||
+    saved?.size === '11'
       ? saved.size
       : '5';
   const initialN = Number(initialSize);
@@ -454,10 +520,15 @@ export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
     { value: '5', label: '5×5' },
     { value: '7', label: '7×7' },
     { value: '9', label: '9×9' },
+    { value: '11', label: '11×11' },
   ];
 
   return (
-    <div className="w-full max-w-[380px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 11 ? 'max-w-[420px]' : 'max-w-[380px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
@@ -556,7 +627,11 @@ export function NurikabeGame({ hideStats, fullscreen }: NurikabeGameProps) {
                 <div
                   key={`${r}-${c}`}
                   className={`${borderClasses} bg-surface flex items-center justify-center font-mono tabular-nums font-bold text-ink-strong ${
-                    n === 9 ? 'text-base' : 'text-lg sm:text-xl'
+                    n >= 11
+                      ? 'text-xs sm:text-sm'
+                      : n === 9
+                        ? 'text-base'
+                        : 'text-lg sm:text-xl'
                   }`}
                 >
                   {clue}

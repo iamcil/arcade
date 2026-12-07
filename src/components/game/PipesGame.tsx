@@ -12,7 +12,7 @@ interface PipesGameProps {
   fullscreen: boolean;
 }
 
-type PipesSize = '5' | '7' | '9';
+type PipesSize = '5' | '7' | '9' | '11' | '13';
 
 // Bitmask: 1 = N, 2 = E, 4 = S, 8 = W
 const N = 1;
@@ -216,7 +216,11 @@ export function PipesGame({ hideStats, fullscreen }: PipesGameProps) {
   const saved = useRef(loadGameSession<PipesSession>('pipes')).current;
 
   const initialSize: PipesSize =
-    saved?.size === '5' || saved?.size === '7' || saved?.size === '9'
+    saved?.size === '5' ||
+    saved?.size === '7' ||
+    saved?.size === '9' ||
+    saved?.size === '11' ||
+    saved?.size === '13'
       ? saved.size
       : '5';
   const initialN = Number(initialSize);
@@ -353,10 +357,16 @@ export function PipesGame({ hideStats, fullscreen }: PipesGameProps) {
     { value: '5', label: '5×5' },
     { value: '7', label: '7×7' },
     { value: '9', label: '9×9' },
+    { value: '11', label: '11×11' },
+    { value: '13', label: '13×13' },
   ];
 
   return (
-    <div className="w-full max-w-[380px] flex flex-col items-center gap-4">
+    <div
+      className={`w-full ${
+        n >= 13 ? 'max-w-[440px]' : n >= 11 ? 'max-w-[410px]' : 'max-w-[380px]'
+      } flex flex-col items-center gap-4`}
+    >
       {!fullscreen && (
         <div className="w-full flex items-center justify-between gap-3">
           {!hideStats ? (
