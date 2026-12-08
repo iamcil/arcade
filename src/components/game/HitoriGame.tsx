@@ -82,7 +82,7 @@ function areUnshadedConnected(shaded: boolean[][]): boolean {
   return seen === totalUnshaded;
 }
 
-function generateHitori(n: number): number[][] {
+function generateRawHitori(n: number): number[][] {
   const symbols = shuffle(Array.from({ length: n }, (_, i) => i + 1));
   const rowOrder = shuffle(Array.from({ length: n }, (_, i) => i));
   const colOrder = shuffle(Array.from({ length: n }, (_, i) => i));
@@ -139,6 +139,131 @@ function generateHitori(n: number): number[][] {
   }
 
   return grid;
+}
+
+function isHitoriUnique(grid: number[][]): boolean {
+  const n = grid.length;
+  // 0 = unknown, 1 = shaded, 2 = unshaded
+  const state = Array.from({ length: n }, () => Array<number>(n).fill(0));
+  let sols = 0;
+  let nodes = 0;
+  const MAX_NODES = 4000;
+
+  const propagate = (st: number[][]): boolean => {
+    const q: Array<[number, number]> = [];
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (st[r][c] !== 0) q.push([r, c]);
+      }
+    }
+    while (q.length > 0) {
+      const [r, c] = q.shift()!;
+      const v = st[r][c];
+      if (v === 1) {
+        for (const [dr, dc] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ]) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue;
+          if (st[nr][nc] === 1) return false;
+          if (st[nr][nc] === 0) {
+            st[nr][nc] = 2;
+            q.push([nr, nc]);
+          }
+        }
+      } else if (v === 2) {
+        const val = grid[r][c];
+        for (let i = 0; i < n; i++) {
+          if (i !== c && grid[r][i] === val) {
+            if (st[r][i] === 2) return false;
+            if (st[r][i] === 0) {
+              st[r][i] = 1;
+              q.push([r, i]);
+            }
+          }
+          if (i !== r && grid[i][c] === val) {
+            if (st[i][c] === 2) return false;
+            if (st[i][c] === 0) {
+              st[i][c] = 1;
+              q.push([i, c]);
+            }
+          }
+        }
+      }
+    }
+    return areUnshadedConnected(st.map((row) => row.map((x) => x === 1)));
+  };
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      let hasDup = false;
+      for (let i = 0; i < n; i++) {
+        if (
+          (i !== c && grid[r][i] === grid[r][c]) ||
+          (i !== r && grid[i][c] === grid[r][c])
+        ) {
+          hasDup = true;
+          break;
+        }
+      }
+      if (!hasDup) state[r][c] = 2;
+    }
+  }
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n - 2; c++) {
+      if (grid[r][c] === grid[r][c + 2]) state[r][c + 1] = 2;
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    for (let r = 0; r < n - 2; r++) {
+      if (grid[r][c] === grid[r + 2][c]) state[r + 1][c] = 2;
+    }
+  }
+
+  if (!propagate(state)) return false;
+
+  const dfs = (st: number[][]) => {
+    if (sols >= 2 || nodes++ > MAX_NODES) return;
+    let ur = -1;
+    let uc = -1;
+    for (let r = 0; r < n && ur === -1; r++) {
+      for (let c = 0; c < n; c++) {
+        if (st[r][c] === 0) {
+          ur = r;
+          uc = c;
+          break;
+        }
+      }
+    }
+    if (ur === -1) {
+      sols++;
+      return;
+    }
+    for (const choice of [2, 1]) {
+      const copy = st.map((row) => [...row]);
+      copy[ur][uc] = choice;
+      if (propagate(copy)) dfs(copy);
+      if (sols >= 2 || nodes > MAX_NODES) break;
+    }
+  };
+
+  dfs(state);
+  return nodes <= MAX_NODES && sols === 1;
+}
+
+function generateHitori(n: number): number[][] {
+  let fallback: number[][] | null = null;
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const candidate = generateRawHitori(n);
+    if (!fallback) fallback = candidate;
+    if (isHitoriUnique(candidate)) return candidate;
+  }
+  return fallback ?? generateRawHitori(n);
 }
 
 function createEmptyMarks(n: number): HitoriMark[][] {

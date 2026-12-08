@@ -120,21 +120,36 @@ function generateMasyu(n: number): PearlType[][] {
     const pearls: PearlType[][] = Array.from({ length: n }, () =>
       Array<PearlType>(n).fill(null)
     );
+    const keepW = n >= 10 ? 0.84 : 0.74;
+    const keepB = n >= 10 ? 0.86 : 0.78;
     for (const [r, c] of whites) {
-      if (Math.random() < 0.65) pearls[r][c] = 'W';
+      if (Math.random() < keepW) pearls[r][c] = 'W';
     }
     for (const [r, c] of blacks) {
-      if (Math.random() < 0.72) pearls[r][c] = 'B';
+      if (Math.random() < keepB) pearls[r][c] = 'B';
     }
 
-    // Ensure minimum pearl count
+    // Ensure minimum pearl count scales with board size
     let count = 0;
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) if (pearls[r][c]) count++;
     }
-    if (count < 4) {
-      for (const [r, c] of whites.slice(0, 3)) pearls[r][c] = 'W';
-      for (const [r, c] of blacks.slice(0, 3)) pearls[r][c] = 'B';
+    const minPearls = Math.max(4, Math.floor(n * 1.4));
+    if (count < minPearls) {
+      for (const [r, c] of whites) {
+        if (count >= minPearls) break;
+        if (!pearls[r][c]) {
+          pearls[r][c] = 'W';
+          count++;
+        }
+      }
+      for (const [r, c] of blacks) {
+        if (count >= minPearls) break;
+        if (!pearls[r][c]) {
+          pearls[r][c] = 'B';
+          count++;
+        }
+      }
     }
     return pearls;
   }

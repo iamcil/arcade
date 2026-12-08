@@ -49,7 +49,142 @@ function cluesEqual(a: number[], b: number[]): boolean {
   return true;
 }
 
-function generateNonogram(size: number): {
+function solveNonogramLine(line: number[], clues: number[]): number[] | null {
+  const len = line.length;
+  if (clues.length === 1 && clues[0] === 0) {
+    for (let i = 0; i < len; i++) {
+      if (line[i] === 1) return null;
+    }
+    return Array(len).fill(0);
+  }
+
+  const k = clues.length;
+  const prefZero = new Int32Array(len + 1);
+  for (let i = 0; i < len; i++) {
+    prefZero[i + 1] = prefZero[i] + (line[i] === 0 ? 1 : 0);
+  }
+
+  const canReach: boolean[][] = Array.from({ length: len + 1 }, () =>
+    Array<boolean>(k + 1).fill(false)
+  );
+  canReach[len][k] = true;
+  for (let pos = len - 1; pos >= 0; pos--) {
+    canReach[pos][k] = line[pos] !== 1 && canReach[pos + 1][k];
+  }
+
+  for (let ci = k - 1; ci >= 0; ci--) {
+    const c = clues[ci];
+    for (let pos = len - 1; pos >= 0; pos--) {
+      if (line[pos] !== 1 && canReach[pos + 1][ci]) {
+        canReach[pos][ci] = true;
+        continue;
+      }
+      if (pos + c <= len && prefZero[pos + c] - prefZero[pos] === 0) {
+        if (ci === k - 1) {
+          if (canReach[pos + c][k]) canReach[pos][ci] = true;
+        } else if (
+          pos + c < len &&
+          line[pos + c] !== 1 &&
+          canReach[pos + c + 1][ci + 1]
+        ) {
+          canReach[pos][ci] = true;
+        }
+      }
+    }
+  }
+
+  if (!canReach[0][0]) return null;
+
+  const dpFwd: boolean[][] = Array.from({ length: len + 1 }, () =>
+    Array<boolean>(k + 1).fill(false)
+  );
+  dpFwd[0][0] = true;
+
+  const canFill = new Uint8Array(len);
+  const canEmpty = new Uint8Array(len);
+
+  for (let pos = 0; pos <= len; pos++) {
+    for (let ci = 0; ci <= k; ci++) {
+      if (!dpFwd[pos][ci] || !canReach[pos][ci]) continue;
+      if (pos < len && line[pos] !== 1 && canReach[pos + 1][ci]) {
+        canEmpty[pos] = 1;
+        dpFwd[pos + 1][ci] = true;
+      }
+      if (ci < k) {
+        const c = clues[ci];
+        if (pos + c <= len && prefZero[pos + c] - prefZero[pos] === 0) {
+          if (ci === k - 1) {
+            if (canReach[pos + c][k]) {
+              for (let x = pos; x < pos + c; x++) canFill[x] = 1;
+              dpFwd[pos + c][k] = true;
+            }
+          } else if (
+            pos + c < len &&
+            line[pos + c] !== 1 &&
+            canReach[pos + c + 1][ci + 1]
+          ) {
+            for (let x = pos; x < pos + c; x++) canFill[x] = 1;
+            canEmpty[pos + c] = 1;
+            dpFwd[pos + c + 1][ci + 1] = true;
+          }
+        }
+      }
+    }
+  }
+
+  const out = line.slice();
+  for (let i = 0; i < len; i++) {
+    if (!canFill[i] && !canEmpty[i]) return null;
+    if (canFill[i] && !canEmpty[i]) out[i] = 1;
+    else if (!canFill[i] && canEmpty[i]) out[i] = 0;
+  }
+  return out;
+}
+
+function isNonogramLineSolvable(
+  size: number,
+  rowClues: number[][],
+  colClues: number[][]
+): boolean {
+  const grid: number[][] = Array.from({ length: size }, () =>
+    Array<number>(size).fill(-1)
+  );
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let r = 0; r < size; r++) {
+      const next = solveNonogramLine(grid[r], rowClues[r]);
+      if (!next) return false;
+      for (let c = 0; c < size; c++) {
+        if (next[c] !== grid[r][c]) {
+          grid[r][c] = next[c];
+          changed = true;
+        }
+      }
+    }
+    for (let c = 0; c < size; c++) {
+      const col = Array.from({ length: size }, (_, r) => grid[r][c]);
+      const next = solveNonogramLine(col, colClues[c]);
+      if (!next) return false;
+      for (let r = 0; r < size; r++) {
+        if (next[r] !== grid[r][c]) {
+          grid[r][c] = next[r];
+          changed = true;
+        }
+      }
+    }
+  }
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (grid[r][c] === -1) return false;
+    }
+  }
+  return true;
+}
+
+function generateCandidateNonogram(size: number): {
   rowClues: number[][];
   colClues: number[][];
 } {
@@ -77,6 +212,21 @@ function generateNonogram(size: number): {
   );
 
   return { rowClues, colClues };
+}
+
+function generateNonogram(size: number): {
+  rowClues: number[][];
+  colClues: number[][];
+} {
+  let fallback: { rowClues: number[][]; colClues: number[][] } | null = null;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const candidate = generateCandidateNonogram(size);
+    fallback = candidate;
+    if (isNonogramLineSolvable(size, candidate.rowClues, candidate.colClues)) {
+      return candidate;
+    }
+  }
+  return fallback!;
 }
 
 function createEmptyBoard(size: number): CellMark[][] {

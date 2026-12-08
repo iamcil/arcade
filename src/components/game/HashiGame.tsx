@@ -104,10 +104,120 @@ function computePotentialEdges(islands: Island[]): PotentialEdge[] {
   return edges;
 }
 
+function isHashiUnique(islands: Island[]): boolean {
+  const edges = computePotentialEdges(islands);
+  const nIsl = islands.length;
+  const deg = Array(nIsl).fill(0);
+  const edgeVal = Array(edges.length).fill(0);
+  const islEdges: number[][] = Array.from({ length: nIsl }, () => []);
+  edges.forEach((e, idx) => {
+    islEdges[e.a].push(idx);
+    islEdges[e.b].push(idx);
+  });
+
+  const cross = edges.map((e1, i) =>
+    edges.map((e2, j) => (i === j ? false : segmentsCross(e1, e2)))
+  );
+
+  let sols = 0;
+  let nodes = 0;
+  const MAX_NODES = 15000;
+
+  const isConnected = (): boolean => {
+    const vis = Array(nIsl).fill(false);
+    const q = [0];
+    vis[0] = true;
+    let seen = 0;
+    while (q.length > 0) {
+      const u = q.shift()!;
+      seen++;
+      for (const ei of islEdges[u]) {
+        if (edgeVal[ei] <= 0) continue;
+        const e = edges[ei];
+        const v = e.a === u ? e.b : e.a;
+        if (!vis[v]) {
+          vis[v] = true;
+          q.push(v);
+        }
+      }
+    }
+    return seen === nIsl;
+  };
+
+  const dfs = () => {
+    if (sols >= 2 || nodes++ > MAX_NODES) return;
+
+    let done = true;
+    let pickEdge = -1;
+    let minSlack = Infinity;
+
+    for (let i = 0; i < nIsl; i++) {
+      const rem = islands[i].target - deg[i];
+      if (rem < 0) return;
+      if (rem > 0) {
+        done = false;
+        let open = 0;
+        let cand = -1;
+        for (const ei of islEdges[i]) {
+          if (edgeVal[ei] !== 0) continue;
+          const e = edges[ei];
+          const other = e.a === i ? e.b : e.a;
+          if (deg[other] >= islands[other].target) continue;
+          let blocked = false;
+          for (let k = 0; k < edges.length; k++) {
+            if (edgeVal[k] > 0 && cross[ei][k]) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            open++;
+            if (cand === -1) cand = ei;
+          }
+        }
+        if (open * 2 < rem) return;
+        const slack = open * 2 - rem;
+        if (cand !== -1 && slack < minSlack) {
+          minSlack = slack;
+          pickEdge = cand;
+          if (slack === 0) break;
+        }
+      }
+    }
+
+    if (done) {
+      if (isConnected()) sols++;
+      return;
+    }
+    if (pickEdge === -1) return;
+
+    const e = edges[pickEdge];
+    const maxK = Math.min(
+      2,
+      islands[e.a].target - deg[e.a],
+      islands[e.b].target - deg[e.b]
+    );
+    for (let k = maxK; k >= 0; k--) {
+      edgeVal[pickEdge] = k === 0 ? -1 : k;
+      deg[e.a] += k;
+      deg[e.b] += k;
+      dfs();
+      deg[e.a] -= k;
+      deg[e.b] -= k;
+      edgeVal[pickEdge] = 0;
+      if (sols >= 2 || nodes > MAX_NODES) break;
+    }
+  };
+
+  dfs();
+  return nodes <= MAX_NODES && sols === 1;
+}
+
 function generateHashi(n: number): Island[] {
   const targetIslands = n === 7 ? 10 : n === 9 ? 15 : n === 11 ? 21 : 28;
+  let validFallback: Island[] | null = null;
 
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 150; attempt++) {
     const islands: Array<{ id: number; r: number; c: number }> = [];
     const occupied = new Set<string>();
     const bridgeCells = new Set<string>();
@@ -259,19 +369,24 @@ function generateHashi(n: number): Island[] {
     }
 
     if (builtIslands.every((isl) => isl.target >= 1 && isl.target <= 8)) {
-      return builtIslands;
+      if (!validFallback) validFallback = builtIslands;
+      if (isHashiUnique(builtIslands)) {
+        return builtIslands;
+      }
     }
   }
 
-  return [
-    { id: 0, r: 0, c: 0, target: 2 },
-    { id: 1, r: 0, c: 3, target: 4 },
-    { id: 2, r: 0, c: 6, target: 2 },
-    { id: 3, r: 3, c: 3, target: 4 },
-    { id: 4, r: 6, c: 0, target: 2 },
-    { id: 5, r: 6, c: 3, target: 4 },
-    { id: 6, r: 6, c: 6, target: 2 },
-  ];
+  return (
+    validFallback ?? [
+      { id: 0, r: 0, c: 0, target: 2 },
+      { id: 1, r: 0, c: 3, target: 4 },
+      { id: 2, r: 0, c: 6, target: 2 },
+      { id: 3, r: 3, c: 3, target: 4 },
+      { id: 4, r: 6, c: 0, target: 2 },
+      { id: 5, r: 6, c: 3, target: 4 },
+      { id: 6, r: 6, c: 6, target: 2 },
+    ]
+  );
 }
 
 export function HashiGame({ hideStats, fullscreen }: HashiGameProps) {

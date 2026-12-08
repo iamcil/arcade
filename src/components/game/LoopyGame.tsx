@@ -111,6 +111,249 @@ function isSimpleRegion(inside: boolean[][]): boolean {
   return seenOut === expectedOut;
 }
 
+function solveLoopyCells(
+  clues: (number | null)[][],
+  limit = 2,
+  maxNodes = 400
+): number {
+  const n = clues.length;
+  // -1 unknown, 0 outside, 1 inside
+  const grid: number[][] = Array.from({ length: n }, () =>
+    Array<number>(n).fill(-1)
+  );
+  let sols = 0;
+  let nodes = 0;
+  let aborted = false;
+
+  const getCell = (g: number[][], r: number, c: number): number =>
+    r >= 0 && r < n && c >= 0 && c < n ? g[r][c] : 0;
+
+  const isPartialTopologyOk = (g: number[][]): boolean => {
+    // 1. Check 1-cells are potentially connected through non-0 cells
+    let firstIn: [number, number] | null = null;
+    let totalIn = 0;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (g[r][c] === 1) {
+          if (!firstIn) firstIn = [r, c];
+          totalIn++;
+        }
+      }
+    }
+    if (firstIn) {
+      const vis = Array.from({ length: n }, () => new Uint8Array(n));
+      const q: Array<[number, number]> = [firstIn];
+      vis[firstIn[0]][firstIn[1]] = 1;
+      let seenIn = 0;
+      for (let head = 0; head < q.length; head++) {
+        const [r, c] = q[head];
+        if (g[r][c] === 1) seenIn++;
+        for (const [dr, dc] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ]) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr < 0 || nr >= n || nc < 0 || nc >= n || vis[nr][nc]) continue;
+          if (g[nr][nc] !== 0) {
+            vis[nr][nc] = 1;
+            q.push([nr, nc]);
+          }
+        }
+      }
+      if (seenIn !== totalIn) return false;
+    }
+
+    // 2. Check all 0-cells can reach the outside border through non-1 cells
+    const m = n + 2;
+    const visOut = Array.from({ length: m }, () => new Uint8Array(m));
+    const qOut: Array<[number, number]> = [[0, 0]];
+    visOut[0][0] = 1;
+    for (let head = 0; head < qOut.length; head++) {
+      const [r, c] = qOut[head];
+      for (const [dr, dc] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= m || nc < 0 || nc >= m || visOut[nr][nc]) continue;
+        const gr = nr - 1;
+        const gc = nc - 1;
+        const val = gr >= 0 && gr < n && gc >= 0 && gc < n ? g[gr][gc] : 0;
+        if (val !== 1) {
+          visOut[nr][nc] = 1;
+          qOut.push([nr, nc]);
+        }
+      }
+    }
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (g[r][c] === 0 && !visOut[r + 1][c + 1]) return false;
+      }
+    }
+
+    return true;
+  };
+
+  const propagate = (g: number[][]): boolean => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+
+      // Clue constraints
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const k = clues[r][c];
+          if (k === null) continue;
+
+          const nbs: Array<[number, number, number]> = [
+            [r - 1, c, getCell(g, r - 1, c)],
+            [r + 1, c, getCell(g, r + 1, c)],
+            [r, c - 1, getCell(g, r, c - 1)],
+            [r, c + 1, getCell(g, r, c + 1)],
+          ];
+
+          const me = g[r][c];
+          if (me !== -1) {
+            let diff = 0;
+            const unk: Array<[number, number]> = [];
+            for (const [nr, nc, val] of nbs) {
+              if (val === -1) unk.push([nr, nc]);
+              else if (val !== me) diff++;
+            }
+            if (diff > k || diff + unk.length < k) return false;
+            if (diff === k && unk.length > 0) {
+              for (const [nr, nc] of unk) {
+                g[nr][nc] = me;
+              }
+              changed = true;
+            } else if (diff + unk.length === k && unk.length > 0) {
+              for (const [nr, nc] of unk) {
+                g[nr][nc] = 1 - me;
+              }
+              changed = true;
+            }
+          } else {
+            let cnt0 = 0;
+            let cnt1 = 0;
+            let cntUnk = 0;
+            for (const [, , val] of nbs) {
+              if (val === 0) cnt0++;
+              else if (val === 1) cnt1++;
+              else cntUnk++;
+            }
+            // If me = 0, active edges = cnt1 .. cnt1 + cntUnk
+            const ok0 = cnt1 <= k && cnt1 + cntUnk >= k;
+            // If me = 1, active edges = cnt0 .. cnt0 + cntUnk
+            const ok1 = cnt0 <= k && cnt0 + cntUnk >= k;
+            if (!ok0 && !ok1) return false;
+            if (ok0 && !ok1) {
+              g[r][c] = 0;
+              changed = true;
+            } else if (!ok0 && ok1) {
+              g[r][c] = 1;
+              changed = true;
+            }
+          }
+        }
+      }
+
+      // 2x2 vertex pinch rule: vertex degree cannot be 4 (forbids [1,0;0,1] & [0,1;1,0])
+      for (let vr = 0; vr <= n; vr++) {
+        for (let vc = 0; vc <= n; vc++) {
+          const coords: Array<[number, number]> = [
+            [vr - 1, vc - 1],
+            [vr - 1, vc],
+            [vr, vc - 1],
+            [vr, vc],
+          ];
+          const vals = coords.map(([rr, cc]) => getCell(g, rr, cc));
+          const unkIdx = vals.findIndex((v) => v === -1);
+          if (unkIdx === -1) {
+            if (vals[0] === vals[3] && vals[1] === vals[2] && vals[0] !== vals[1]) {
+              return false;
+            }
+          } else if (vals.filter((v) => v === -1).length === 1) {
+            const diagIdx = 3 - unkIdx;
+            const o1 = unkIdx === 0 || unkIdx === 3 ? 1 : 0;
+            const o2 = 3 - o1;
+            if (vals[o1] === vals[o2] && vals[diagIdx] !== vals[o1]) {
+              const [ur, uc] = coords[unkIdx];
+              g[ur][uc] = vals[o1];
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+
+    return isPartialTopologyOk(g);
+  };
+
+  const dfs = (g: number[][]) => {
+    if (sols >= limit || aborted) return;
+    nodes++;
+    if (nodes > maxNodes) {
+      aborted = true;
+      return;
+    }
+
+    if (!propagate(g)) return;
+
+    // Pick best unknown cell (prefer adjacent to clues/known cells)
+    let bestR = -1;
+    let bestC = -1;
+    let bestScore = -1;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (g[r][c] !== -1) continue;
+        let score = clues[r][c] !== null ? 3 : 0;
+        for (const [dr, dc] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ]) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr < 0 || nr >= n || nc < 0 || nc >= n) {
+            score += 2;
+          } else {
+            if (g[nr][nc] !== -1) score += 2;
+            if (clues[nr][nc] !== null) score += 1;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestR = r;
+          bestC = c;
+        }
+      }
+    }
+
+    if (bestR === -1) {
+      const boolGrid = g.map((row) => row.map((v) => v === 1));
+      if (isSimpleRegion(boolGrid)) sols++;
+      return;
+    }
+
+    for (const val of [1, 0]) {
+      const copy = g.map((row) => row.slice());
+      copy[bestR][bestC] = val;
+      dfs(copy);
+      if (sols >= limit || aborted) return;
+    }
+  };
+
+  dfs(grid);
+  return aborted ? limit : sols;
+}
+
 function generateLoopy(n: number): (number | null)[][] {
   const inside = Array.from({ length: n }, () => Array(n).fill(false));
   const sr = Math.floor(Math.random() * Math.max(1, n - 1));
@@ -156,14 +399,31 @@ function generateLoopy(n: number): (number | null)[][] {
     })
   );
 
-  // Reveal balanced clue subset (~48-62%)
-  const revealRate = n === 5 ? 0.62 : n === 7 ? 0.56 : n === 9 ? 0.52 : 0.48;
-  const clues: (number | null)[][] = fullCounts.map((row) =>
-    row.map((cnt) => {
-      const boost = cnt === 3 || cnt === 0 ? 0.16 : cnt === 2 ? 0.04 : -0.06;
-      return Math.random() < revealRate + boost ? cnt : null;
-    })
-  );
+  // Prune clues while keeping the solution strictly unique
+  const clues: (number | null)[][] = fullCounts.map((row) => row.slice());
+  const coords: Array<[number, number]> = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) coords.push([r, c]);
+  }
+  for (let i = coords.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [coords[i], coords[j]] = [coords[j], coords[i]];
+  }
+
+  const targetRemovals = Math.floor(n * n * 0.44);
+  const startMs = Date.now();
+  let removed = 0;
+
+  for (const [r, c] of coords) {
+    if (removed >= targetRemovals || Date.now() - startMs > 140) break;
+    const prev = clues[r][c];
+    clues[r][c] = null;
+    if (solveLoopyCells(clues, 2, 400) === 1) {
+      removed++;
+    } else {
+      clues[r][c] = prev;
+    }
+  }
 
   return clues;
 }

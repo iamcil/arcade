@@ -44,20 +44,226 @@ interface RawRect {
   w: number;
 }
 
-function generateShikaku(n: number): ClueCell[] {
+interface ShikakuRectOpt {
+  r: number;
+  c: number;
+  h: number;
+  w: number;
+}
+
+function getShikakuClueOptions(n: number, clues: ClueCell[]): ShikakuRectOpt[][] {
+  return clues.map((cl, idx) => {
+    const opts: ShikakuRectOpt[] = [];
+    const area = cl.value;
+    for (let h = 1; h <= n; h++) {
+      if (area % h !== 0) continue;
+      const w = area / h;
+      if (w > n) continue;
+      for (let r = Math.max(0, cl.r - h + 1); r <= Math.min(cl.r, n - h); r++) {
+        for (let c = Math.max(0, cl.c - w + 1); c <= Math.min(cl.c, n - w); c++) {
+          let ok = true;
+          for (let j = 0; j < clues.length; j++) {
+            if (j === idx) continue;
+            const o = clues[j];
+            if (o.r >= r && o.r < r + h && o.c >= c && o.c < c + w) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) opts.push({ r, c, h, w });
+        }
+      }
+    }
+    return opts;
+  });
+}
+
+function isShikakuLogicSolvable(n: number, clues: ClueCell[]): boolean {
+  const clueOptions = getShikakuClueOptions(n, clues);
+  if (clueOptions.some((o) => o.length === 0)) return false;
+
+  const owner = Array.from({ length: n }, () => Array(n).fill(-1));
+  clues.forEach((cl, idx) => {
+    owner[cl.r][cl.c] = idx;
+  });
+  const placed = Array(clues.length).fill(false);
+
+  const validOpt = (clueIdx: number, opt: ShikakuRectOpt): boolean => {
+    for (let r = opt.r; r < opt.r + opt.h; r++) {
+      for (let c = opt.c; c < opt.c + opt.w; c++) {
+        if (owner[r][c] !== -1 && owner[r][c] !== clueIdx) return false;
+      }
+    }
+    return true;
+  };
+
+  const opts = clueOptions.map((list, i) => list.filter((o) => validOpt(i, o)));
+  let progress = true;
+
+  while (progress) {
+    progress = false;
+
+    for (let i = 0; i < clues.length; i++) {
+      if (placed[i]) continue;
+      opts[i] = opts[i].filter((o) => validOpt(i, o));
+      if (opts[i].length === 0) return false;
+
+      if (opts[i].length === 1) {
+        const o = opts[i][0];
+        placed[i] = true;
+        for (let r = o.r; r < o.r + o.h; r++) {
+          for (let c = o.c; c < o.c + o.w; c++) {
+            owner[r][c] = i;
+          }
+        }
+        progress = true;
+        continue;
+      }
+
+      const counts = new Map<number, number>();
+      for (const o of opts[i]) {
+        for (let r = o.r; r < o.r + o.h; r++) {
+          for (let c = o.c; c < o.c + o.w; c++) {
+            const k = r * n + c;
+            counts.set(k, (counts.get(k) ?? 0) + 1);
+          }
+        }
+      }
+      for (const [k, cnt] of counts.entries()) {
+        if (cnt === opts[i].length) {
+          const r = Math.floor(k / n);
+          const c = k % n;
+          if (owner[r][c] === -1) {
+            owner[r][c] = i;
+            progress = true;
+          }
+        }
+      }
+    }
+
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (owner[r][c] !== -1) continue;
+        const covering: Array<{ i: number; o: ShikakuRectOpt }> = [];
+        const clueSet = new Set<number>();
+
+        for (let i = 0; i < clues.length; i++) {
+          if (placed[i]) continue;
+          for (const o of opts[i]) {
+            if (
+              r >= o.r &&
+              r < o.r + o.h &&
+              c >= o.c &&
+              c < o.c + o.w &&
+              validOpt(i, o)
+            ) {
+              covering.push({ i, o });
+              clueSet.add(i);
+              if (covering.length > 1 && clueSet.size > 1) break;
+            }
+          }
+          if (covering.length > 1 && clueSet.size > 1) break;
+        }
+
+        if (covering.length === 0) return false;
+        if (covering.length === 1) {
+          const { i, o } = covering[0];
+          placed[i] = true;
+          opts[i] = [o];
+          for (let rr = o.r; rr < o.r + o.h; rr++) {
+            for (let cc = o.c; cc < o.c + o.w; cc++) {
+              owner[rr][cc] = i;
+            }
+          }
+          progress = true;
+        } else if (clueSet.size === 1) {
+          owner[r][c] = [...clueSet][0];
+          progress = true;
+        }
+      }
+    }
+  }
+
+  return placed.every(Boolean);
+}
+
+function countShikakuSolutions(
+  n: number,
+  clues: ClueCell[],
+  limit = 2,
+  maxNodes = 12000
+): number {
+  const clueOptions = getShikakuClueOptions(n, clues);
+  if (clueOptions.some((o) => o.length === 0)) return 0;
+
+  const grid = Array.from({ length: n }, () => Array(n).fill(-1));
+  const usedClue = Array(clues.length).fill(false);
+  let solutions = 0;
+  let nodes = 0;
+
+  const isRectFree = (opt: ShikakuRectOpt): boolean => {
+    for (let rr = opt.r; rr < opt.r + opt.h; rr++) {
+      for (let cc = opt.c; cc < opt.c + opt.w; cc++) {
+        if (grid[rr][cc] !== -1) return false;
+      }
+    }
+    return true;
+  };
+
+  const dfs = (placedCount: number) => {
+    if (solutions >= limit || nodes++ > maxNodes) return;
+    if (placedCount === clues.length) {
+      solutions++;
+      return;
+    }
+
+    let bestClue = -1;
+    let bestOpts: ShikakuRectOpt[] | null = null;
+    for (let i = 0; i < clues.length; i++) {
+      if (usedClue[i]) continue;
+      const compat = clueOptions[i].filter(isRectFree);
+      if (compat.length === 0) return;
+      if (bestOpts === null || compat.length < bestOpts.length) {
+        bestClue = i;
+        bestOpts = compat;
+        if (compat.length === 1) break;
+      }
+    }
+
+    if (bestClue === -1 || !bestOpts) return;
+
+    usedClue[bestClue] = true;
+    for (const opt of bestOpts) {
+      for (let rr = opt.r; rr < opt.r + opt.h; rr++) {
+        for (let cc = opt.c; cc < opt.c + opt.w; cc++) {
+          grid[rr][cc] = bestClue;
+        }
+      }
+      dfs(placedCount + 1);
+      for (let rr = opt.r; rr < opt.r + opt.h; rr++) {
+        for (let cc = opt.c; cc < opt.c + opt.w; cc++) {
+          grid[rr][cc] = -1;
+        }
+      }
+      if (solutions >= limit || nodes > maxNodes) break;
+    }
+    usedClue[bestClue] = false;
+  };
+
+  dfs(0);
+  return nodes > maxNodes ? -1 : solutions;
+}
+
+function generateShikakuPartition(n: number): RawRect[] {
   let rects: RawRect[] = [{ r: 0, c: 0, h: n, w: n }];
   const maxArea = n >= 15 ? 14 : n >= 12 ? 12 : 9;
   const maxIter = Math.max(120, n * n * 3);
   const minRectsBeforeBreak = Math.floor((n * n) / 6);
 
   for (let iter = 0; iter < maxIter; iter++) {
-    const splittable = rects.filter((rect) => {
-      const area = rect.h * rect.w;
-      return area >= 4;
-    });
+    const splittable = rects.filter((rect) => rect.h * rect.w >= 4);
     if (splittable.length === 0) break;
 
-    // Prefer splitting rectangles bigger than maxArea first
     const oversized = splittable.filter((r) => r.h * r.w > maxArea);
     const pool = oversized.length > 0 ? oversized : splittable;
     if (
@@ -96,7 +302,6 @@ function generateShikaku(n: number): ClueCell[] {
       continue;
     }
 
-    // Prefer balanced splits that keep areas <= maxArea
     const goodSplits = splits.filter(
       ([a, b]) => a.h * a.w <= maxArea && b.h * b.w <= maxArea
     );
@@ -105,11 +310,44 @@ function generateShikaku(n: number): ClueCell[] {
     rects = rects.filter((r) => r !== target).concat([a, b]);
   }
 
-  return rects.map((rect) => ({
-    r: rect.r + Math.floor(Math.random() * rect.h),
-    c: rect.c + Math.floor(Math.random() * rect.w),
-    value: rect.h * rect.w,
-  }));
+  return rects;
+}
+
+function generateShikaku(n: number): ClueCell[] {
+  let uniqueFallback: ClueCell[] | null = null;
+  let lastCandidate: ClueCell[] | null = null;
+
+  for (let pAttempt = 0; pAttempt < 80; pAttempt++) {
+    const rects = generateShikakuPartition(n);
+    const clueAttempts = n >= 12 ? 15 : 10;
+
+    for (let cAttempt = 0; cAttempt < clueAttempts; cAttempt++) {
+      const clues = rects.map((rect) => {
+        const cornerBias = n >= 9 && Math.random() < 0.65;
+        const r = cornerBias
+          ? Math.random() < 0.5
+            ? rect.r
+            : rect.r + rect.h - 1
+          : rect.r + Math.floor(Math.random() * rect.h);
+        const c = cornerBias
+          ? Math.random() < 0.5
+            ? rect.c
+            : rect.c + rect.w - 1
+          : rect.c + Math.floor(Math.random() * rect.w);
+        return { r, c, value: rect.h * rect.w };
+      });
+      lastCandidate = clues;
+
+      if (isShikakuLogicSolvable(n, clues)) {
+        return clues;
+      }
+      if (!uniqueFallback && countShikakuSolutions(n, clues, 2, 12000) === 1) {
+        uniqueFallback = clues;
+      }
+    }
+  }
+
+  return uniqueFallback ?? lastCandidate ?? [{ r: 0, c: 0, value: n * n }];
 }
 
 function rectsOverlap(a: Omit<RectBox, 'id'>, b: Omit<RectBox, 'id'>): boolean {
@@ -147,7 +385,12 @@ export function ShikakuGame({ hideStats, fullscreen }: ShikakuGameProps) {
 
   const [size, setSize] = useState<ShikakuSize>(initialSize);
   const [clues, setClues] = useState<ClueCell[]>(() =>
-    saved?.clues?.length ? saved.clues : generateShikaku(initialN)
+    saved?.clues?.length &&
+    saved.clues.every(
+      (cl) => cl.r >= 0 && cl.r < initialN && cl.c >= 0 && cl.c < initialN
+    )
+      ? saved.clues
+      : generateShikaku(initialN)
   );
   const [rects, setRects] = useState<RectBox[]>(() => saved?.rects ?? []);
   const [drag, setDrag] = useState<{
