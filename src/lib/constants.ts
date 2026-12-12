@@ -45,12 +45,6 @@ const RAW_ARCADE_GAMES: Array<{
     summary: 'Slide tiles with Arrow keys, WASD, or swipe to merge matching numbers. Press Esc to pause.',
   },
   {
-    id: 'angle',
-    label: 'Angle',
-    category: 'Arcade',
-    summary: 'Drag the angle dial (or enter degrees) to estimate the target angle within 5°. Use higher/lower and proximity feedback to hit the target and extend your streak.',
-  },
-  {
     id: 'breakout',
     label: 'Breakout',
     category: 'Arcade',

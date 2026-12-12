@@ -10,7 +10,6 @@ const KEYS = {
 
 const DEFAULT_SCORES: ArcadeHighScores = {
   game2048: 0,
-  angle: 0,
   breakout: 0,
   tetris: 0,
   snake: 0,
@@ -89,7 +88,6 @@ export function setStoredHideStats(hide: boolean): void {
 
 const VALID_GAME_IDS = new Set<string>([
   '2048',
-  'angle',
   'breakout',
   'connect-four',
   'fifteen',

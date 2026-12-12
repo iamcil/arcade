@@ -11,7 +11,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AngleGame } from './components/game/AngleGame';
 import { BreakoutGame } from './components/game/BreakoutGame';
 import { ConnectFourGame } from './components/game/ConnectFourGame';
 import { FifteenGame } from './components/game/FifteenGame';
@@ -203,14 +202,7 @@ export function App() {
 
   const updateBestScore = useCallback(
     (
-      key:
-        | 'game2048'
-        | 'angle'
-        | 'tetris'
-        | 'snake'
-        | 'trex'
-        | 'sequenceMemory'
-        | 'breakout',
+      key: 'game2048' | 'tetris' | 'snake' | 'trex' | 'sequenceMemory' | 'breakout',
       score: number
     ) => {
       setHighScores((prev) => {
@@ -257,12 +249,24 @@ export function App() {
           <header className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">
             <SelectDropdown
               value={activeGame}
-              options={ARCADE_GAMES.map((g) => ({
-                value: g.id,
-                label: g.label,
-                group: g.category,
-              }))}
-              onChange={setActiveGame}
+              options={[
+                { value: 'random' as GameId, label: 'Random Game' },
+                ...ARCADE_GAMES.map((g) => ({
+                  value: g.id,
+                  label: g.label,
+                  group: g.category,
+                })),
+              ]}
+              onChange={(nextValue) => {
+                if ((nextValue as string) === 'random') {
+                  const pool = ARCADE_GAMES.filter((g) => g.id !== activeGame);
+                  const pick =
+                    pool[Math.floor(Math.random() * pool.length)] ?? ARCADE_GAMES[0];
+                  setActiveGame(pick.id);
+                } else {
+                  setActiveGame(nextValue);
+                }
+              }}
               ariaLabel="Select game"
               align="left"
               className="min-w-0 flex-1 max-w-44 sm:max-w-56"
@@ -365,14 +369,6 @@ export function App() {
                 fullscreen={fullscreen}
                 bestScore={highScores.game2048}
                 onBestScoreChange={(score) => updateBestScore('game2048', score)}
-              />
-            )}
-            {activeGame === 'angle' && (
-              <AngleGame
-                hideStats={hideStats}
-                fullscreen={fullscreen}
-                bestScore={highScores.angle}
-                onBestScoreChange={(score) => updateBestScore('angle', score)}
               />
             )}
             {activeGame === 'breakout' && (

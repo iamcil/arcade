@@ -4,7 +4,6 @@ export type GameCategory = 'Arcade' | 'Board' | 'Cards' | 'Puzzles';
 
 export type GameId =
   | '2048'
-  | 'angle'
   | 'breakout'
   | 'connect-four'
   | 'fifteen'
@@ -59,7 +58,6 @@ export interface CellState {
 
 export interface ArcadeHighScores {
   game2048: number;
-  angle: number;
   breakout: number;
   tetris: number;
   snake: number;
