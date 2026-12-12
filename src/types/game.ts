@@ -4,6 +4,7 @@ export type GameCategory = 'Arcade' | 'Board' | 'Cards' | 'Puzzles';
 
 export type GameId =
   | '2048'
+  | 'angle'
   | 'breakout'
   | 'connect-four'
   | 'fifteen'
@@ -15,16 +16,19 @@ export type GameId =
   | 'loopy'
   | 'minesweeper'
   | 'nonograms'
+  | 'numberlink'
   | 'nurikabe'
   | 'pairs'
   | 'pearl'
   | 'pipes'
+  | 'queens'
   | 'reflex'
   | 'sequence-memory'
   | 'shikaku'
   | 'snake'
   | 'solitaire'
   | 'sudoku'
+  | 'tango'
   | 'tetris'
   | 'tic-tac-toe'
   | 'trex';
@@ -55,6 +59,7 @@ export interface CellState {
 
 export interface ArcadeHighScores {
   game2048: number;
+  angle: number;
   breakout: number;
   tetris: number;
   snake: number;

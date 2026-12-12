@@ -45,6 +45,12 @@ const RAW_ARCADE_GAMES: Array<{
     summary: 'Slide tiles with Arrow keys, WASD, or swipe to merge matching numbers. Press Esc to pause.',
   },
   {
+    id: 'angle',
+    label: 'Angle',
+    category: 'Arcade',
+    summary: 'Estimate the marked angle (1°–359°) within 5° in up to 4 guesses. Use higher/lower and proximity feedback to extend your streak.',
+  },
+  {
     id: 'breakout',
     label: 'Breakout',
     category: 'Arcade',
@@ -111,6 +117,12 @@ const RAW_ARCADE_GAMES: Array<{
     summary: 'Fill cells to match the row and column run-length clues. Left-click or drag to fill, right-click or toggle × mode to mark empty squares. Press Esc to pause.',
   },
   {
+    id: 'numberlink',
+    label: 'Numberlink',
+    category: 'Puzzles',
+    summary: 'Connect matching number pairs with continuous non-crossing paths so every cell in the grid is filled. Drag from a number or path end; right-click to clear a path.',
+  },
+  {
     id: 'nurikabe',
     label: 'Nurikabe',
     category: 'Puzzles',
@@ -133,6 +145,12 @@ const RAW_ARCADE_GAMES: Array<{
     label: 'Pipes',
     category: 'Puzzles',
     summary: 'Rotate tiles to connect every pipe in the network to the center hub without dangling ends or loops. Left-click rotates clockwise, right-click rotates counter-clockwise.',
+  },
+  {
+    id: 'queens',
+    label: 'Queens',
+    category: 'Puzzles',
+    summary: 'Place one Queen in every row, column, and outlined region so no two Queens touch, even diagonally. Click to cycle × and Queen (or switch to Queen mode); drag to mark ×.',
   },
   {
     id: 'reflex',
@@ -169,6 +187,12 @@ const RAW_ARCADE_GAMES: Array<{
     label: 'Sudoku',
     category: 'Puzzles',
     summary: 'Fill every row, column, and 3×3 box with 1–9. Press N for pencil notes, Esc to pause.',
+  },
+  {
+    id: 'tango',
+    label: 'Tango (Binairo+)',
+    category: 'Puzzles',
+    summary: 'Fill every row and column with equal Suns and Moons, no more than two identical symbols adjacent, and satisfy all = (same) and × (opposite) clues. Left-click to cycle, right-click to reverse.',
   },
   {
     id: 'tetris',
