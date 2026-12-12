@@ -11,6 +11,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AngleGame } from './components/game/AngleGame';
 import { BreakoutGame } from './components/game/BreakoutGame';
 import { ConnectFourGame } from './components/game/ConnectFourGame';
 import { FifteenGame } from './components/game/FifteenGame';
@@ -23,16 +24,19 @@ import { LitsGame } from './components/game/LitsGame';
 import { LoopyGame } from './components/game/LoopyGame';
 import { MinesweeperGame } from './components/game/MinesweeperGame';
 import { NonogramsGame } from './components/game/NonogramsGame';
+import { NumberlinkGame } from './components/game/NumberlinkGame';
 import { NurikabeGame } from './components/game/NurikabeGame';
 import { PairsGame } from './components/game/PairsGame';
 import { PearlGame } from './components/game/PearlGame';
 import { PipesGame } from './components/game/PipesGame';
+import { QueensGame } from './components/game/QueensGame';
 import { ReflexGame } from './components/game/ReflexGame';
 import { SequenceMemoryGame } from './components/game/SequenceMemoryGame';
 import { ShikakuGame } from './components/game/ShikakuGame';
 import { SnakeGame } from './components/game/SnakeGame';
 import { SolitaireGame } from './components/game/SolitaireGame';
 import { SudokuGame } from './components/game/SudokuGame';
+import { TangoGame } from './components/game/TangoGame';
 import { TetrisGame } from './components/game/TetrisGame';
 import { TicTacToeGame } from './components/game/TicTacToeGame';
 import { TRexGame } from './components/game/TRexGame';
@@ -199,7 +203,14 @@ export function App() {
 
   const updateBestScore = useCallback(
     (
-      key: 'game2048' | 'tetris' | 'snake' | 'trex' | 'sequenceMemory' | 'breakout',
+      key:
+        | 'game2048'
+        | 'angle'
+        | 'tetris'
+        | 'snake'
+        | 'trex'
+        | 'sequenceMemory'
+        | 'breakout',
       score: number
     ) => {
       setHighScores((prev) => {
@@ -356,6 +367,14 @@ export function App() {
                 onBestScoreChange={(score) => updateBestScore('game2048', score)}
               />
             )}
+            {activeGame === 'angle' && (
+              <AngleGame
+                hideStats={hideStats}
+                fullscreen={fullscreen}
+                bestScore={highScores.angle}
+                onBestScoreChange={(score) => updateBestScore('angle', score)}
+              />
+            )}
             {activeGame === 'breakout' && (
               <BreakoutGame
                 hideStats={hideStats}
@@ -399,6 +418,9 @@ export function App() {
             {activeGame === 'nonograms' && (
               <NonogramsGame hideStats={hideStats} fullscreen={fullscreen} />
             )}
+            {activeGame === 'numberlink' && (
+              <NumberlinkGame hideStats={hideStats} fullscreen={fullscreen} />
+            )}
             {activeGame === 'nurikabe' && (
               <NurikabeGame hideStats={hideStats} fullscreen={fullscreen} />
             )}
@@ -410,6 +432,9 @@ export function App() {
             )}
             {activeGame === 'pipes' && (
               <PipesGame hideStats={hideStats} fullscreen={fullscreen} />
+            )}
+            {activeGame === 'queens' && (
+              <QueensGame hideStats={hideStats} fullscreen={fullscreen} />
             )}
             {activeGame === 'reflex' && (
               <ReflexGame
@@ -443,6 +468,9 @@ export function App() {
             )}
             {activeGame === 'sudoku' && (
               <SudokuGame hideStats={hideStats} fullscreen={fullscreen} />
+            )}
+            {activeGame === 'tango' && (
+              <TangoGame hideStats={hideStats} fullscreen={fullscreen} />
             )}
             {activeGame === 'tetris' && (
               <TetrisGame
