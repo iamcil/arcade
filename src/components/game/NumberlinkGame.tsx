@@ -118,6 +118,26 @@ function countSelfTouches(segment: Array<[number, number]>): number {
   return touches;
 }
 
+function buildNumberlinkFromSegments(
+  n: number,
+  segments: Array<Array<[number, number]>>
+): NumberlinkPuzzle {
+  const endpoints = Array.from({ length: n }, () => Array(n).fill(0));
+  segments.forEach((seg, idx) => {
+    const num = idx + 1;
+    const [r1, c1] = seg[0];
+    const [r2, c2] = seg[seg.length - 1];
+    endpoints[r1][c1] = num;
+    endpoints[r2][c2] = num;
+  });
+
+  return {
+    n,
+    endpoints,
+    pairCount: segments.length,
+  };
+}
+
 function generateNumberlinkPuzzle(n: number): NumberlinkPuzzle {
   const total = n * n;
   const targetPairs = n === 5 ? 4 : n === 6 ? 5 : n === 7 ? 6 : n === 8 ? 7 : 8;
@@ -128,7 +148,7 @@ function generateNumberlinkPuzzle(n: number): NumberlinkPuzzle {
   for (let attempt = 0; attempt < 90; attempt++) {
     const ham = generateScrambledHamiltonianPath(n);
 
-    for (let splitTry = 0; splitTry < 12; splitTry++) {
+    for (let splitTry = 0; splitTry < 14; splitTry++) {
       // Partition `total` into `targetPairs` segments of length >= 4
       const minLen = 4;
       const extra = total - targetPairs * minLen;
@@ -157,8 +177,8 @@ function generateNumberlinkPuzzle(n: number): NumberlinkPuzzle {
         segments.push(seg);
 
         const dist = manhattan(seg[0], seg[seg.length - 1]);
-        if (dist <= 1) penalty += 100;
-        else if (dist === 2) penalty += 2;
+        if (dist <= 1) penalty += 1000;
+        else if (dist === 2) penalty += 3;
         penalty += countSelfTouches(seg) * 10;
       }
 
@@ -176,30 +196,45 @@ function generateNumberlinkPuzzle(n: number): NumberlinkPuzzle {
     if (bestPenalty === 0) break;
   }
 
-  const chosen = bestSegments ?? [
-    ...Array.from({ length: targetPairs }, (_, idx) => {
-      const ham = generateScrambledHamiltonianPath(n);
-      const chunk = Math.floor(total / targetPairs);
+  // Deterministic single-Hamiltonian-path fallback (always 100% solvable)
+  let chosen = bestSegments;
+  if (!chosen) {
+    const ham = generateScrambledHamiltonianPath(n);
+    const chunk = Math.floor(total / targetPairs);
+    chosen = Array.from({ length: targetPairs }, (_, idx) => {
       const start = idx * chunk;
       const end = idx === targetPairs - 1 ? total : (idx + 1) * chunk;
       return ham.slice(start, end);
-    }),
-  ];
+    });
+  }
 
-  const endpoints = Array.from({ length: n }, () => Array(n).fill(0));
+  const puzzle = buildNumberlinkFromSegments(n, chosen);
+
+  // Verify the partition itself is a valid, full-grid solution
+  const solutionPaths: Record<number, Array<[number, number]>> = {};
   chosen.forEach((seg, idx) => {
-    const num = idx + 1;
-    const [r1, c1] = seg[0];
-    const [r2, c2] = seg[seg.length - 1];
-    endpoints[r1][c1] = num;
-    endpoints[r2][c2] = num;
+    solutionPaths[idx + 1] = seg;
   });
+  if (!evaluateNumberlink(puzzle, solutionPaths).solved) {
+    // Regenerate cleanly from fresh deterministic snake if anything was inconsistent
+    const snake: Array<[number, number]> = [];
+    for (let r = 0; r < n; r++) {
+      if (r % 2 === 0) {
+        for (let c = 0; c < n; c++) snake.push([r, c]);
+      } else {
+        for (let c = n - 1; c >= 0; c--) snake.push([r, c]);
+      }
+    }
+    const chunk = Math.floor(total / targetPairs);
+    const fallbackSegs = Array.from({ length: targetPairs }, (_, idx) => {
+      const start = idx * chunk;
+      const end = idx === targetPairs - 1 ? total : (idx + 1) * chunk;
+      return snake.slice(start, end);
+    });
+    return buildNumberlinkFromSegments(n, fallbackSegs);
+  }
 
-  return {
-    n,
-    endpoints,
-    pairCount: chosen.length,
-  };
+  return puzzle;
 }
 
 function isPathComplete(
@@ -289,6 +324,8 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
   const [endModalOpen, setEndModalOpen] = useState<boolean>(saved?.solved ?? false);
 
   const svgRef = useRef<SVGSVGElement>(null);
+  const pathsRef = useRef<Record<number, Array<[number, number]>>>(paths);
+  pathsRef.current = paths;
   const draggingNumRef = useRef<number | null>(null);
   const movedDuringDragRef = useRef<boolean>(false);
 
@@ -346,6 +383,7 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
     const n = Number(nextSize);
     setSize(nextSize);
     setPuzzle(generateNumberlinkPuzzle(n));
+    pathsRef.current = {};
     setPaths({});
     setActiveNum(null);
     draggingNumRef.current = null;
@@ -372,6 +410,7 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
 
   const commitPaths = useCallback(
     (nextPaths: Record<number, Array<[number, number]>>) => {
+      pathsRef.current = nextPaths;
       setPaths(nextPaths);
       if (evaluateNumberlink(puzzle, nextPaths).solved) {
         setSolved(true);
@@ -386,13 +425,13 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
 
   const clearNumberPath = useCallback(
     (num: number) => {
-      if (solved || paused || !paths[num]) return;
-      const next = { ...paths };
+      if (solved || paused || !pathsRef.current[num]) return;
+      const next = { ...pathsRef.current };
       delete next[num];
       playFlagSound(false);
       commitPaths(next);
     },
-    [commitPaths, paths, paused, solved]
+    [commitPaths, paused, solved]
   );
 
   const getCellFromPointer = useCallback(
@@ -413,6 +452,7 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
     const cell = getCellFromPointer(e.clientX, e.clientY);
     if (!cell) return;
     const [r, c] = cell;
+    const curPaths = pathsRef.current;
 
     if (e.button === 2) {
       const ep = puzzle.endpoints[r][c];
@@ -420,7 +460,7 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
         clearNumberPath(ep);
         return;
       }
-      const hit = findPathContaining(paths, r, c);
+      const hit = findPathContaining(curPaths, r, c);
       if (hit) clearNumberPath(hit.num);
       return;
     }
@@ -428,58 +468,58 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
     movedDuringDragRef.current = false;
     const ep = puzzle.endpoints[r][c];
     if (ep > 0) {
-      const next = { ...paths, [ep]: [[r, c] as [number, number]] };
+      const next = { ...curPaths, [ep]: [[r, c] as [number, number]] };
       draggingNumRef.current = ep;
       setActiveNum(ep);
       playRevealSound(false);
+      pathsRef.current = next;
       setPaths(next);
       return;
     }
 
-    const hit = findPathContaining(paths, r, c);
+    const hit = findPathContaining(curPaths, r, c);
     if (hit) {
-      const truncated = paths[hit.num].slice(0, hit.index + 1);
-      const next = { ...paths, [hit.num]: truncated };
+      const truncated = curPaths[hit.num].slice(0, hit.index + 1);
+      const next = { ...curPaths, [hit.num]: truncated };
       draggingNumRef.current = hit.num;
       setActiveNum(hit.num);
+      pathsRef.current = next;
       setPaths(next);
     }
   };
 
-  const stepTowardCell = useCallback(
-    (num: number, nr: number, nc: number) => {
-      const curPath = paths[num];
-      if (!curPath || curPath.length === 0) return;
+  const stepSingleCell = useCallback(
+    (num: number, nr: number, nc: number): boolean => {
+      const curPaths = pathsRef.current;
+      const curPath = curPaths[num];
+      if (!curPath || curPath.length === 0) return false;
 
       const [lr, lc] = curPath[curPath.length - 1];
-      if (nr === lr && nc === lc) return;
-
-      const dist = Math.abs(nr - lr) + Math.abs(nc - lc);
-      if (dist !== 1) return;
+      if (nr === lr && nc === lc) return false;
+      if (Math.abs(nr - lr) + Math.abs(nc - lc) !== 1) return false;
 
       movedDuringDragRef.current = true;
 
-      // Check if backtracking onto previous cell in same path
+      // Backtrack onto an earlier cell in the same path
       const existingIdx = curPath.findIndex(([pr, pc]) => pr === nr && pc === nc);
       if (existingIdx !== -1) {
         const nextPath = curPath.slice(0, existingIdx + 1);
-        commitPaths({ ...paths, [num]: nextPath });
-        return;
+        commitPaths({ ...curPaths, [num]: nextPath });
+        return true;
       }
 
       // If path already reaches its target endpoint, only backtracking is allowed
       if (isPathComplete(puzzle.endpoints, num, curPath)) {
-        return;
+        return false;
       }
 
       // Cannot enter another number's endpoint
       const cellEp = puzzle.endpoints[nr][nc];
       if (cellEp > 0 && cellEp !== num) {
-        return;
+        return false;
       }
 
-      const nextPaths = { ...paths };
-      // Cut any other number's path if crossing it
+      const nextPaths = { ...curPaths };
       const hit = findPathContaining(nextPaths, nr, nc);
       if (hit && hit.num !== num) {
         if (hit.index <= 1) {
@@ -495,8 +535,64 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
         playRevealSound(true);
       }
       commitPaths(nextPaths);
+      return true;
     },
-    [commitPaths, findPathContaining, paths, puzzle.endpoints]
+    [commitPaths, findPathContaining, puzzle.endpoints]
+  );
+
+  const stepTowardCell = useCallback(
+    (num: number, nr: number, nc: number) => {
+      const curPath = pathsRef.current[num];
+      if (!curPath || curPath.length === 0) return;
+
+      const [lr, lc] = curPath[curPath.length - 1];
+      if (nr === lr && nc === lc) return;
+
+      const dr = nr - lr;
+      const dc = nc - lc;
+      const dist = Math.abs(dr) + Math.abs(dc);
+
+      if (dist === 1) {
+        stepSingleCell(num, nr, nc);
+        return;
+      }
+
+      // Interpolate straight multi-cell jumps during fast dragging
+      if (dr === 0 || dc === 0) {
+        const sr = dr === 0 ? 0 : Math.sign(dr);
+        const sc = dc === 0 ? 0 : Math.sign(dc);
+        let r = lr;
+        let c = lc;
+        for (let step = 0; step < dist; step++) {
+          r += sr;
+          c += sc;
+          if (!stepSingleCell(num, r, c)) break;
+        }
+        return;
+      }
+
+      // Interpolate 1-cell diagonal corner during fast dragging
+      if (Math.abs(dr) === 1 && Math.abs(dc) === 1) {
+        const opt1: [number, number] = [lr, nc];
+        const opt2: [number, number] = [nr, lc];
+        const isFree = ([cr, cc]: [number, number]) => {
+          const ep = puzzle.endpoints[cr][cc];
+          if (ep > 0 && ep !== num) return false;
+          return findPathContaining(pathsRef.current, cr, cc) === null;
+        };
+        const corner = isFree(opt1)
+          ? opt1
+          : isFree(opt2)
+            ? opt2
+            : puzzle.endpoints[opt1[0]][opt1[1]] === 0
+              ? opt1
+              : opt2;
+        if (stepSingleCell(num, corner[0], corner[1])) {
+          stepSingleCell(num, nr, nc);
+        }
+      }
+    },
+    [findPathContaining, puzzle.endpoints, stepSingleCell]
   );
 
   const handleBoardPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -604,7 +700,10 @@ export function NumberlinkGame({ hideStats, fullscreen }: NumberlinkGameProps) {
               size="lg"
               label="Clear paths"
               disabled={solved}
-              onClick={() => setPaths({})}
+              onClick={() => {
+                pathsRef.current = {};
+                setPaths({});
+              }}
             >
               <Eraser className="h-4 w-4" strokeWidth={1.75} />
             </IconButton>

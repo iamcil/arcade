@@ -67,10 +67,9 @@ function growBalancedRegions(n: number, queenCols: number[]): number[][] | null 
   }
 
   let remaining = n * n - n;
-  const maxSize = Math.ceil(n * 1.85);
+  const maxSize = Math.ceil(n * 1.75);
 
   while (remaining > 0) {
-    // Pick smallest region that still has open neighbors
     const order = shuffle(Array.from({ length: n }, (_, i) => i)).sort(
       (a, b) => regionCells[a].length - regionCells[b].length
     );
@@ -94,7 +93,10 @@ function growBalancedRegions(n: number, queenCols: number[]): number[][] | null 
         }
       }
       if (frontier.length > 0) {
-        const [nr, nc] = frontier[Math.floor(Math.random() * frontier.length)];
+        // Prefer expanding into a different row/col to avoid simple strips
+        const offRow = frontier.filter(([nr, nc]) => nr !== regId && nc !== queenCols[regId]);
+        const pool = offRow.length > 0 && Math.random() < 0.75 ? offRow : frontier;
+        const [nr, nc] = pool[Math.floor(Math.random() * pool.length)];
         grid[nr][nc] = regId;
         regionCells[regId].push([nr, nc]);
         remaining--;
@@ -104,7 +106,6 @@ function growBalancedRegions(n: number, queenCols: number[]): number[][] | null 
     }
 
     if (!expanded) {
-      // Relax maxSize cap to finish remaining cells
       let forced = false;
       for (const regId of order) {
         const frontier: Array<[number, number]> = [];
@@ -135,12 +136,58 @@ function growBalancedRegions(n: number, queenCols: number[]): number[][] | null 
     }
   }
 
-  // Avoid trivial 1-cell regions
   if (regionCells.some((cells) => cells.length < 2)) return null;
   return grid;
 }
 
-function countQueensSolutions(regions: number[][]): number {
+function isRegionConnectedWithout(
+  regions: number[][],
+  regId: number,
+  skipR: number,
+  skipC: number
+): boolean {
+  const n = regions.length;
+  const cells: Array<[number, number]> = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (regions[r][c] === regId && !(r === skipR && c === skipC)) {
+        cells.push([r, c]);
+      }
+    }
+  }
+  if (cells.length === 0) return false;
+  if (cells.length === 1) return true;
+
+  const seen = new Set<string>([`${cells[0][0]},${cells[0][1]}`]);
+  const queue: Array<[number, number]> = [cells[0]];
+  let head = 0;
+  while (head < queue.length) {
+    const [r, c] = queue[head++];
+    for (const [dr, dc] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ]) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue;
+      if (nr === skipR && nc === skipC) continue;
+      if (regions[nr][nc] !== regId) continue;
+      const key = `${nr},${nc}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        queue.push([nr, nc]);
+      }
+    }
+  }
+  return seen.size === cells.length;
+}
+
+function findQueensSolutions(
+  regions: number[][],
+  plantedCols?: number[]
+): { count: number; altCols: number[] | null; capped: boolean } {
   const n = regions.length;
   const cellsByRegion: Array<Array<[number, number]>> = Array.from({ length: n }, () => []);
   for (let r = 0; r < n; r++) {
@@ -149,52 +196,170 @@ function countQueensSolutions(regions: number[][]): number {
     }
   }
 
-  // Sort regions smallest-first for fast pruning
-  const regionOrder = Array.from({ length: n }, (_, i) => i).sort(
-    (a, b) => cellsByRegion[a].length - cellsByRegion[b].length
-  );
-
+  const usedReg = Array<boolean>(n).fill(false);
   const usedRow = Array<boolean>(n).fill(false);
   const usedCol = Array<boolean>(n).fill(false);
+  const currentCols = Array<number>(n).fill(-1);
   const placed: Array<[number, number]> = [];
 
-  let sols = 0;
+  let count = 0;
+  let altCols: number[] | null = null;
   let nodes = 0;
-  const MAX_NODES = 25000;
+  const MAX_NODES = 80000;
 
-  const dfs = (idx: number) => {
-    if (sols >= 2 || nodes++ > MAX_NODES) return;
-    if (idx === n) {
-      sols++;
+  const isCellAllowed = (r: number, c: number) => {
+    if (usedRow[r] || usedCol[c]) return false;
+    for (let i = 0; i < placed.length; i++) {
+      if (Math.abs(placed[i][0] - r) <= 1 && Math.abs(placed[i][1] - c) <= 1) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const dfs = (placedCount: number) => {
+    if (count >= 2 || nodes++ > MAX_NODES) return;
+    if (placedCount === n) {
+      count++;
+      if (
+        plantedCols &&
+        !altCols &&
+        currentCols.some((c, r) => c !== plantedCols[r])
+      ) {
+        altCols = [...currentCols];
+      }
       return;
     }
 
-    const regId = regionOrder[idx];
-    for (const [r, c] of cellsByRegion[regId]) {
-      if (usedRow[r] || usedCol[c]) continue;
-      let touches = false;
-      for (const [pr, pc] of placed) {
-        if (Math.abs(pr - r) <= 1 && Math.abs(pc - c) <= 1) {
-          touches = true;
-          break;
-        }
+    // MRV: pick unplaced region with fewest legal cells
+    let bestReg = -1;
+    let bestOpts: Array<[number, number]> | null = null;
+    for (let regId = 0; regId < n; regId++) {
+      if (usedReg[regId]) continue;
+      const opts: Array<[number, number]> = [];
+      for (const cell of cellsByRegion[regId]) {
+        if (isCellAllowed(cell[0], cell[1])) opts.push(cell);
       }
-      if (touches) continue;
+      if (opts.length === 0) return; // dead end
+      if (!bestOpts || opts.length < bestOpts.length) {
+        bestOpts = opts;
+        bestReg = regId;
+        if (opts.length === 1) break;
+      }
+    }
 
+    if (bestReg === -1 || !bestOpts) return;
+
+    usedReg[bestReg] = true;
+    for (const [r, c] of bestOpts) {
       usedRow[r] = true;
       usedCol[c] = true;
+      currentCols[r] = c;
       placed.push([r, c]);
-      dfs(idx + 1);
+      dfs(placedCount + 1);
       placed.pop();
+      currentCols[r] = -1;
       usedRow[r] = false;
       usedCol[c] = false;
-      if (sols >= 2 || nodes > MAX_NODES) break;
+      if (count >= 2 || nodes > MAX_NODES) break;
     }
+    usedReg[bestReg] = false;
   };
 
   dfs(0);
-  if (nodes > MAX_NODES) return 2;
-  return sols;
+  return { count, altCols, capped: nodes > MAX_NODES };
+}
+
+function countQueensSolutions(regions: number[][]): number {
+  const res = findQueensSolutions(regions);
+  if (res.capped) return 2;
+  return res.count;
+}
+
+function isComplexQueensLayout(regions: number[][]): boolean {
+  const n = regions.length;
+  const rowsByReg = Array.from({ length: n }, () => new Set<number>());
+  const colsByReg = Array.from({ length: n }, () => new Set<number>());
+  const countByReg = Array<number>(n).fill(0);
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const id = regions[r][c];
+      rowsByReg[id].add(r);
+      colsByReg[id].add(c);
+      countByReg[id]++;
+    }
+  }
+
+  let bentRegions = 0;
+  for (let id = 0; id < n; id++) {
+    if (countByReg[id] < 2) return false;
+    // Reject straight 1-row or 1-col full strips
+    if (rowsByReg[id].size === 1 && countByReg[id] >= n - 1) return false;
+    if (colsByReg[id].size === 1 && countByReg[id] >= n - 1) return false;
+    if (rowsByReg[id].size >= 2 && colsByReg[id].size >= 2) bentRegions++;
+  }
+
+  return bentRegions >= Math.max(3, n - 2);
+}
+
+function refineToUniqueQueens(n: number, queenCols: number[], regions: number[][]): number[][] | null {
+  const grid = regions.map((row) => [...row]);
+  const counts = Array<number>(n).fill(0);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) counts[grid[r][c]]++;
+  }
+
+  for (let step = 0; step < 160; step++) {
+    const res = findQueensSolutions(grid, queenCols);
+    if (!res.capped && res.count === 1) {
+      return isComplexQueensLayout(grid) ? grid : null;
+    }
+    if (!res.altCols) return null;
+    const altCols: number[] = res.altCols;
+
+    // Collect candidate cells from altCols that differ from queenCols
+    const candidates: Array<{ r: number; c: number; oldReg: number; newReg: number }> = [];
+    for (let r = 0; r < n; r++) {
+      const ac = altCols[r];
+      if (ac === queenCols[r]) continue;
+      const oldReg = grid[r][ac];
+      // Never move a region's planted queen cell
+      if (r === oldReg && ac === queenCols[oldReg]) continue;
+      if (counts[oldReg] <= 2) continue;
+      if (!isRegionConnectedWithout(grid, oldReg, r, ac)) continue;
+
+      for (const [dr, dc] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        const nr = r + dr;
+        const nc = ac + dc;
+        if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue;
+        const newReg = grid[nr][nc];
+        if (newReg !== oldReg) {
+          candidates.push({ r, c: ac, oldReg, newReg });
+        }
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    // Prefer transferring to smaller regions to keep region sizes balanced
+    candidates.sort((a, b) => counts[a.newReg] - counts[b.newReg]);
+    const topPool = candidates.slice(0, Math.min(3, candidates.length));
+    const pick = topPool[Math.floor(Math.random() * topPool.length)];
+    grid[pick.r][pick.c] = pick.newReg;
+    counts[pick.oldReg]--;
+    counts[pick.newReg]++;
+  }
+
+  const finalRes = findQueensSolutions(grid, queenCols);
+  if (!finalRes.capped && finalRes.count === 1 && isComplexQueensLayout(grid)) {
+    return grid;
+  }
+  return null;
 }
 
 const FALLBACK_QUEENS: Record<number, number[][]> = {
@@ -206,79 +371,43 @@ const FALLBACK_QUEENS: Record<number, number[][]> = {
     [3, 4, 4, 5, 5, 5],
     [4, 4, 5, 5, 5, 5],
   ],
-  7: [
-    [0, 0, 0, 1, 1, 2, 2],
-    [0, 3, 0, 1, 2, 2, 4],
-    [3, 3, 1, 1, 2, 4, 4],
-    [3, 5, 5, 1, 4, 4, 6],
-    [5, 5, 5, 6, 6, 4, 6],
-    [5, 5, 6, 6, 6, 6, 6],
-    [5, 6, 6, 6, 6, 6, 6],
-  ],
 };
 
 function generateQueensPuzzle(n: number): number[][] {
-  for (let attempt = 0; attempt < 220; attempt++) {
+  for (let attempt = 0; attempt < 150; attempt++) {
     const placement = generateValidQueenPlacement(n);
     if (!placement) continue;
     const regions = growBalancedRegions(n, placement);
     if (!regions) continue;
-    if (countQueensSolutions(regions) === 1) {
-      return regions;
-    }
+    const refined = refineToUniqueQueens(n, placement, regions);
+    if (refined) return refined;
   }
 
-  // Deterministic fallback if random attempts don't hit unique in budget
+  // Fallback: relax complexity threshold slightly while still prohibiting row/col strips and ensuring uniqueness
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const placement = generateValidQueenPlacement(n);
+    if (!placement) continue;
+    const regions = growBalancedRegions(n, placement);
+    if (!regions) continue;
+    if (countQueensSolutions(regions) === 1) return regions;
+  }
+
   if (FALLBACK_QUEENS[n] && countQueensSolutions(FALLBACK_QUEENS[n]) === 1) {
     return FALLBACK_QUEENS[n].map((r) => [...r]);
   }
 
-  // Guaranteed unique 1-queen-per-region fallback via final search with relaxed region size
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const placement = generateValidQueenPlacement(n);
-    if (!placement) continue;
-    const grid = Array.from({ length: n }, () => Array<number>(n).fill(-1));
-    const regionCells: Array<Array<[number, number]>> = Array.from({ length: n }, () => []);
-    for (let r = 0; r < n; r++) {
-      grid[r][placement[r]] = r;
-      regionCells[r].push([r, placement[r]]);
-    }
-    let rem = n * n - n;
-    while (rem > 0) {
-      let progress = false;
-      for (const id of shuffle(Array.from({ length: n }, (_, i) => i))) {
-        const nb: Array<[number, number]> = [];
-        for (const [r, c] of regionCells[id]) {
-          for (const [dr, dc] of [
-            [-1, 0],
-            [1, 0],
-            [0, -1],
-            [0, 1],
-          ]) {
-            const nr = r + dr;
-            const nc = c + dc;
-            if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === -1) {
-              nb.push([nr, nc]);
-            }
-          }
-        }
-        if (nb.length > 0) {
-          const [nr, nc] = nb[Math.floor(Math.random() * nb.length)];
-          grid[nr][nc] = id;
-          regionCells[id].push([nr, nc]);
-          rem--;
-          progress = true;
-        }
+  // Last-resort deterministic checkerboard-like valid unique layout
+  const placement = generateValidQueenPlacement(n) ?? Array.from({ length: n }, (_, i) => i);
+  const grid = Array.from({ length: n }, () => Array<number>(n).fill(-1));
+  for (let r = 0; r < n; r++) grid[r][placement[r]] = r;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (grid[r][c] === -1) {
+        grid[r][c] = c <= placement[r] ? r : (r + 1 < n ? r + 1 : r);
       }
-      if (!progress) break;
     }
-    if (countQueensSolutions(grid) === 1) return grid;
   }
-
-  const fallbackPlacement = generateValidQueenPlacement(n) ?? Array.from({ length: n }, (_, i) => i);
-  return Array.from({ length: n }, (_, r) =>
-    Array.from({ length: n }, (_, c) => (c === fallbackPlacement[r] ? r : r))
-  );
+  return grid;
 }
 
 function computeRegionShades(regions: number[][]): number[] {

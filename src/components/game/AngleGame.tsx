@@ -7,13 +7,13 @@ import {
   Check,
   Compass,
   Flame,
+  Move,
   RotateCcw,
 } from 'lucide-react';
 import { loadGameSession, saveGameSession } from '../../lib/gameSessions';
-import { playExplosionSound, playNoteSound, playRevealSound, playWinSound } from '../../lib/sound';
+import { playNoteSound, playRevealSound, playWinSound } from '../../lib/sound';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
-import { GameEndModal } from './GameEndModal';
 
 interface AngleGameProps {
   hideStats: boolean;
@@ -22,10 +22,10 @@ interface AngleGameProps {
   onBestScoreChange: (score: number) => void;
 }
 
-const MAX_GUESSES = 4;
 const HIT_TOLERANCE = 5;
+const GUESS_BASE_DEG = -90; // 12 o'clock anchor for interactive dial
 
-type AnglePhase = 'playing' | 'won' | 'lost';
+type AnglePhase = 'playing' | 'won';
 type ProximityTemp = 'Hit' | 'Boiling' | 'Warm' | 'Cool' | 'Cold';
 
 interface AngleGuess {
@@ -49,7 +49,11 @@ interface AngleSession {
 function createAngleRound(): AngleRound {
   // 4°..356° so rays remain clearly distinct
   const target = 4 + Math.floor(Math.random() * 353);
-  const rotation = Math.floor(Math.random() * 360);
+  // Keep target orientation distinct from the guess dial's 12 o'clock (-90° / 270°) anchor
+  let rotation = Math.floor(Math.random() * 360);
+  if (Math.abs(((rotation - 270 + 540) % 360) - 180) < 20) {
+    rotation = (rotation + 45) % 360;
+  }
   return { target, rotation };
 }
 
@@ -82,11 +86,17 @@ export function AngleGame({
   );
   const [guesses, setGuesses] = useState<AngleGuess[]>(() => saved?.guesses ?? []);
   const [streak, setStreak] = useState<number>(() => saved?.streak ?? 0);
-  const [phase, setPhase] = useState<AnglePhase>(() => saved?.phase ?? 'playing');
-  const [inputVal, setInputVal] = useState<string>('90');
-  const [endModalOpen, setEndModalOpen] = useState<boolean>(saved?.phase === 'lost');
+  const [phase, setPhase] = useState<AnglePhase>(() =>
+    saved?.phase === 'won' ? 'won' : 'playing'
+  );
+  const [inputVal, setInputVal] = useState<string>(() => {
+    const last = saved?.guesses?.[saved.guesses.length - 1];
+    return last ? String(last.value) : '90';
+  });
+  const [isDragging, setIsDragging] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialSvgRef = useRef<SVGSVGElement>(null);
 
   const latestRef = useRef<AngleSession>({ round, guesses, streak, phase });
   latestRef.current = { round, guesses, streak, phase };
@@ -101,7 +111,7 @@ export function AngleGame({
     setGuesses([]);
     setPhase('playing');
     setInputVal('90');
-    setEndModalOpen(false);
+    setIsDragging(false);
     if (resetStreak) {
       setStreak(0);
     }
@@ -131,13 +141,6 @@ export function AngleGame({
       return;
     }
 
-    if (nextGuesses.length >= MAX_GUESSES) {
-      setPhase('lost');
-      setEndModalOpen(true);
-      playExplosionSound();
-      return;
-    }
-
     if (evaluated.temp === 'Boiling') {
       playNoteSound(5);
     } else if (evaluated.temp === 'Warm') {
@@ -149,7 +152,6 @@ export function AngleGame({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (endModalOpen) return;
       const target = event.target as HTMLElement | null;
       const inInput =
         target &&
@@ -163,55 +165,116 @@ export function AngleGame({
         return;
       }
 
-      if (event.key === ' ' && !inInput && phase !== 'playing') {
+      if (event.key === ' ' && !inInput && phase === 'won') {
         if (target?.tagName === 'BUTTON') target.blur();
         event.preventDefault();
-        startNextRound(phase === 'lost');
+        startNextRound(false);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [endModalOpen, phase, startNextRound, submitGuess]);
+  }, [phase, startNextRound, submitGuess]);
 
-  // SVG geometry
-  const cx = 160;
-  const cy = 104;
-  const rayR = 82;
-  const arcR = 30;
-  const startDeg = round.rotation;
-  const endDeg = round.rotation + round.target;
-  const largeArc = round.target > 180 ? 1 : 0;
+  const updateAngleFromPointer = useCallback(
+    (clientX: number, clientY: number) => {
+      if (phase !== 'playing') return;
+      const svg = dialSvgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
 
-  const [x1, y1] = polarPoint(cx, cy, rayR, startDeg);
-  const [x2, y2] = polarPoint(cx, cy, rayR, endDeg);
-  const [ax1, ay1] = polarPoint(cx, cy, arcR, startDeg);
-  const [ax2, ay2] = polarPoint(cx, cy, arcR, endDeg);
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      if (Math.hypot(dx, dy) < 4) return;
 
-  const wedgePath = `M ${cx} ${cy} L ${ax1} ${ay1} A ${arcR} ${arcR} 0 ${largeArc} 1 ${ax2} ${ay2} Z`;
-  const arcPath = `M ${ax1} ${ay1} A ${arcR} ${arcR} 0 ${largeArc} 1 ${ax2} ${ay2}`;
-
-  const lastGuess = guesses.length > 0 ? guesses[guesses.length - 1] : null;
-  const guessArcR = 46;
-  const guessLargeArc = lastGuess && lastGuess.value > 180 ? 1 : 0;
-  const [gx1, gy1] = polarPoint(cx, cy, guessArcR, startDeg);
-  const [gx2, gy2] = polarPoint(
-    cx,
-    cy,
-    guessArcR,
-    startDeg + (lastGuess?.value ?? 0)
+      // Clockwise degrees starting from 12 o'clock (-90°)
+      const rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const cwFromTop = (rawDeg - GUESS_BASE_DEG + 360) % 360;
+      const rounded = Math.round(cwFromTop);
+      const clamped = rounded === 0 ? 359 : Math.min(359, Math.max(1, rounded));
+      setInputVal(String(clamped));
+    },
+    [phase]
   );
-  const guessArcPath = lastGuess
-    ? `M ${gx1} ${gy1} A ${guessArcR} ${guessArcR} 0 ${guessLargeArc} 1 ${gx2} ${gy2}`
-    : '';
-  const [gRayX, gRayY] = lastGuess
-    ? polarPoint(cx, cy, rayR * 0.88, startDeg + lastGuess.value)
-    : [cx, cy];
 
-  const sliderNum = Math.min(
+  const handleDialPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (phase !== 'playing' || e.button === 2) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
+    updateAngleFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleDialPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDragging || phase !== 'playing') return;
+    updateAngleFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleDialPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDragging) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setIsDragging(false);
+  };
+
+  // Target SVG geometry (viewBox 0 0 180 180)
+  const tCx = 90;
+  const tCy = 92;
+  const tRayR = 66;
+  const tArcR = 24;
+  const tStartDeg = round.rotation;
+  const tEndDeg = round.rotation + round.target;
+  const tLargeArc = round.target > 180 ? 1 : 0;
+
+  const [tx1, ty1] = polarPoint(tCx, tCy, tRayR, tStartDeg);
+  const [tx2, ty2] = polarPoint(tCx, tCy, tRayR, tEndDeg);
+  const [tax1, tay1] = polarPoint(tCx, tCy, tArcR, tStartDeg);
+  const [tax2, tay2] = polarPoint(tCx, tCy, tArcR, tEndDeg);
+
+  const tWedgePath = `M ${tCx} ${tCy} L ${tax1} ${tay1} A ${tArcR} ${tArcR} 0 ${tLargeArc} 1 ${tax2} ${tay2} Z`;
+  const tArcPath = `M ${tax1} ${tay1} A ${tArcR} ${tArcR} 0 ${tLargeArc} 1 ${tax2} ${tay2}`;
+
+  // Interactive Guess SVG geometry (viewBox 0 0 180 180)
+  const guessDeg = Math.min(
     359,
     Math.max(1, Number.parseInt(inputVal, 10) || 90)
   );
+  const gCx = 90;
+  const gCy = 92;
+  const gRayR = 66;
+  const gArcR = 24;
+  const gStartDeg = GUESS_BASE_DEG;
+  const gEndDeg = GUESS_BASE_DEG + guessDeg;
+  const gLargeArc = guessDeg > 180 ? 1 : 0;
+
+  const [gx1, gy1] = polarPoint(gCx, gCy, gRayR, gStartDeg);
+  const [gx2, gy2] = polarPoint(gCx, gCy, gRayR, gEndDeg);
+  const [gax1, gay1] = polarPoint(gCx, gCy, gArcR, gStartDeg);
+  const [gax2, gay2] = polarPoint(gCx, gCy, gArcR, gEndDeg);
+
+  const gWedgePath = `M ${gCx} ${gCy} L ${gax1} ${gay1} A ${gArcR} ${gArcR} 0 ${gLargeArc} 1 ${gax2} ${gay2} Z`;
+  const gArcPath = `M ${gax1} ${gay1} A ${gArcR} ${gArcR} 0 ${gLargeArc} 1 ${gax2} ${gay2}`;
+
+  // Target comparison overlay when won
+  const lastGuess = guesses.length > 0 ? guesses[guesses.length - 1] : null;
+  const compArcR = 38;
+  const compLargeArc = lastGuess && lastGuess.value > 180 ? 1 : 0;
+  const [cx1, cy1] = polarPoint(tCx, tCy, compArcR, tStartDeg);
+  const [cx2, cy2] = polarPoint(
+    tCx,
+    tCy,
+    compArcR,
+    tStartDeg + (lastGuess?.value ?? 0)
+  );
+  const compArcPath = lastGuess
+    ? `M ${cx1} ${cy1} A ${compArcR} ${compArcR} 0 ${compLargeArc} 1 ${cx2} ${cy2}`
+    : '';
+  const [cRayX, cRayY] = lastGuess
+    ? polarPoint(tCx, tCy, tRayR * 0.88, tStartDeg + lastGuess.value)
+    : [tCx, tCy];
 
   return (
     <div className="w-full max-w-[380px] flex flex-col items-center gap-3.5">
@@ -250,210 +313,270 @@ export function AngleGame({
         </div>
       )}
 
-      {/* Angle canvas */}
-      <div className="relative w-full h-[200px] bg-surface border border-line-strong rounded-xl overflow-hidden flex items-center justify-center select-none">
-        <svg viewBox="0 0 320 208" className="w-full h-full block">
-          {/* Subtle reference crosshairs */}
-          <circle
-            cx={cx}
-            cy={cy}
-            r={rayR}
-            fill="none"
-            stroke="currentColor"
-            className="text-line-subtle"
-            strokeWidth="1"
-            strokeDasharray="2 4"
-          />
+      {/* Side-by-side Target & Draggable Guess Angle */}
+      <div className="w-full grid grid-cols-2 bg-surface border border-line-strong rounded-xl overflow-hidden select-none divide-x divide-line">
+        {/* Target Angle */}
+        <div className="relative h-[196px] flex items-center justify-center">
+          <svg viewBox="0 0 180 180" className="w-full h-full block">
+            <circle
+              cx={tCx}
+              cy={tCy}
+              r={tRayR}
+              fill="none"
+              stroke="currentColor"
+              className="text-line-subtle"
+              strokeWidth="1"
+              strokeDasharray="2 4"
+            />
 
-          {/* Shaded angle sector */}
-          <path
-            d={wedgePath}
-            style={{ fill: 'var(--bg-subtle)' }}
-          />
+            <path d={tWedgePath} style={{ fill: 'var(--bg-subtle)' }} />
 
-          {/* Revealed comparison guess arc after round ends */}
-          {phase !== 'playing' && lastGuess && (
-            <g className="pointer-events-none">
-              <line
-                x1={cx}
-                y1={cy}
-                x2={gRayX}
-                y2={gRayY}
-                stroke="currentColor"
-                className="text-ink-faint"
-                strokeWidth="1.5"
-                strokeDasharray="3 3"
-              />
-              <path
-                d={guessArcPath}
-                fill="none"
-                stroke="currentColor"
-                className="text-ink-faint"
-                strokeWidth="1.5"
-                strokeDasharray="3 3"
-              />
-            </g>
+            {phase === 'won' && lastGuess && (
+              <g className="pointer-events-none">
+                <line
+                  x1={tCx}
+                  y1={tCy}
+                  x2={cRayX}
+                  y2={cRayY}
+                  stroke="currentColor"
+                  className="text-ink-faint"
+                  strokeWidth="1.5"
+                  strokeDasharray="3 3"
+                />
+                <path
+                  d={compArcPath}
+                  fill="none"
+                  stroke="currentColor"
+                  className="text-ink-faint"
+                  strokeWidth="1.5"
+                  strokeDasharray="3 3"
+                />
+              </g>
+            )}
+
+            <path
+              d={tArcPath}
+              fill="none"
+              stroke="currentColor"
+              className="text-ink-strong"
+              strokeWidth="2.25"
+            />
+
+            <line
+              x1={tCx}
+              y1={tCy}
+              x2={tx1}
+              y2={ty1}
+              stroke="currentColor"
+              className="text-ink-strong"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <line
+              x1={tCx}
+              y1={tCy}
+              x2={tx2}
+              y2={ty2}
+              stroke="currentColor"
+              className="text-ink-strong"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+
+            <circle
+              cx={tCx}
+              cy={tCy}
+              r={3.5}
+              style={{ fill: 'var(--text-strong)' }}
+            />
+          </svg>
+
+          <div className="absolute top-2 left-2.5 flex items-center gap-1 text-2xs font-mono tabular-nums text-ink-faint pointer-events-none">
+            <Compass className="h-3 w-3" strokeWidth={1.75} />
+            <span>Target · ±{HIT_TOLERANCE}°</span>
+          </div>
+
+          {phase === 'won' && (
+            <div className="absolute bottom-2 right-2.5 px-1.5 py-0.5 rounded-md border border-line bg-surface-glass font-mono tabular-nums text-xs font-semibold text-ink-strong pointer-events-none">
+              {round.target}°
+            </div>
           )}
-
-          {/* Arc marking the target angle */}
-          <path
-            d={arcPath}
-            fill="none"
-            stroke="currentColor"
-            className="text-ink-strong"
-            strokeWidth="2.25"
-          />
-
-          {/* Rays */}
-          <line
-            x1={cx}
-            y1={cy}
-            x2={x1}
-            y2={y1}
-            stroke="currentColor"
-            className="text-ink-strong"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-          <line
-            x1={cx}
-            y1={cy}
-            x2={x2}
-            y2={y2}
-            stroke="currentColor"
-            className="text-ink-strong"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-
-          {/* Vertex dot */}
-          <circle
-            cx={cx}
-            cy={cy}
-            r={4}
-            style={{ fill: 'var(--text-strong)' }}
-          />
-        </svg>
-
-        <div className="absolute top-2.5 left-3 flex items-center gap-1.5 text-2xs font-mono tabular-nums text-ink-faint">
-          <Compass className="h-3.5 w-3.5" strokeWidth={1.75} />
-          <span>±{HIT_TOLERANCE}°</span>
         </div>
 
-        {phase !== 'playing' && (
-          <div className="absolute top-2.5 right-3 px-2 py-0.5 rounded-md border border-line bg-surface-glass font-mono tabular-nums text-xs font-semibold text-ink-strong">
-            {round.target}°
+        {/* Interactive Draggable Guess Angle */}
+        <div className="relative h-[196px] flex items-center justify-center bg-faint">
+          <svg
+            ref={dialSvgRef}
+            viewBox="0 0 180 180"
+            onPointerDown={handleDialPointerDown}
+            onPointerMove={handleDialPointerMove}
+            onPointerUp={handleDialPointerUp}
+            onPointerCancel={handleDialPointerUp}
+            aria-label="Drag to adjust your angle guess"
+            className={`w-full h-full block touch-none ${
+              phase === 'playing'
+                ? isDragging
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab'
+                : 'cursor-default'
+            }`}
+          >
+            <circle
+              cx={gCx}
+              cy={gCy}
+              r={gRayR}
+              fill="none"
+              stroke="currentColor"
+              className="text-line"
+              strokeWidth="1.25"
+              strokeDasharray="2 4"
+            />
+
+            <path d={gWedgePath} style={{ fill: 'var(--bg-subtle)' }} />
+
+            <path
+              d={gArcPath}
+              fill="none"
+              stroke="currentColor"
+              className="text-ink-strong"
+              strokeWidth="2"
+            />
+
+            {/* Fixed 12 o'clock reference ray */}
+            <line
+              x1={gCx}
+              y1={gCy}
+              x2={gx1}
+              y2={gy1}
+              stroke="currentColor"
+              className="text-ink-subtle"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+
+            {/* Draggable movable ray */}
+            <line
+              x1={gCx}
+              y1={gCy}
+              x2={gx2}
+              y2={gy2}
+              stroke="currentColor"
+              className="text-ink-strong"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+
+            {/* Vertex dot */}
+            <circle
+              cx={gCx}
+              cy={gCy}
+              r={3.5}
+              style={{ fill: 'var(--text-strong)' }}
+            />
+
+            {/* Draggable knob handle */}
+            <circle
+              cx={gx2}
+              cy={gy2}
+              r={isDragging ? 7.5 : 6.5}
+              style={{
+                fill: isDragging ? 'var(--accent-bg)' : 'var(--bg-surface)',
+                stroke: 'var(--text-strong)',
+              }}
+              strokeWidth="2"
+            />
+          </svg>
+
+          <div className="absolute top-2 left-2.5 flex items-center gap-1 text-2xs font-mono text-ink-faint pointer-events-none">
+            <Move className="h-3 w-3" strokeWidth={1.75} />
+            <span>Drag</span>
           </div>
-        )}
+
+          <div className="absolute bottom-2 right-2.5 px-1.5 py-0.5 rounded-md border border-line bg-surface-glass font-mono tabular-nums text-xs font-semibold text-ink-strong pointer-events-none">
+            {guessDeg}°
+          </div>
+        </div>
       </div>
 
-      {/* Guess history slots */}
-      <div className="w-full rounded-xl border border-line bg-surface divide-y divide-line-subtle overflow-hidden">
-        {Array.from({ length: MAX_GUESSES }, (_, idx) => {
-          const g = guesses[idx];
-          if (!g) {
-            return (
-              <div
-                key={idx}
-                className="h-9 px-3.5 flex items-center justify-between text-xs text-ink-dim font-mono tabular-nums"
-              >
-                <span>#{idx + 1}</span>
-                <span>—</span>
-              </div>
-            );
-          }
+      {/* Latest guess feedback (no guess limit) */}
+      <div className="w-full rounded-xl border border-line bg-surface px-3.5 h-10 flex items-center justify-between text-xs font-mono tabular-nums">
+        {lastGuess ? (
+          <>
+            <div className="flex items-center gap-2">
+              <span className="text-ink-faint">
+                #{guesses.length}
+              </span>
+              <span className="text-sm font-semibold text-ink-strong">
+                {lastGuess.value}°
+              </span>
+            </div>
 
-          const isHit = g.direction === 'hit';
-          const isBoiling = g.temp === 'Boiling';
-
-          return (
             <div
-              key={idx}
-              className={`h-9 px-3.5 flex items-center justify-between text-xs font-mono tabular-nums ${
-                isHit ? 'bg-subtle text-ink-strong font-semibold' : 'text-ink-primary'
+              className={`inline-flex items-center gap-1 ${
+                lastGuess.direction === 'hit' || lastGuess.temp === 'Boiling'
+                  ? 'text-ink-strong font-semibold'
+                  : 'text-ink-muted'
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <span className="text-ink-faint">#{idx + 1}</span>
-                <span className="text-sm font-semibold text-ink-strong">
-                  {g.value}°
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`inline-flex items-center gap-1 ${
-                    isHit
-                      ? 'text-ink-strong font-semibold'
-                      : isBoiling
-                        ? 'text-ink-strong font-medium'
-                        : 'text-ink-muted'
-                  }`}
-                >
-                  {g.direction === 'higher' && (
-                    <ArrowUp className="h-3.5 w-3.5" strokeWidth={2} />
-                  )}
-                  {g.direction === 'lower' && (
-                    <ArrowDown className="h-3.5 w-3.5" strokeWidth={2} />
-                  )}
-                  {g.direction === 'hit' && (
-                    <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
-                  )}
-                  <span>{g.temp}</span>
-                </span>
-              </div>
+              {lastGuess.direction === 'higher' && (
+                <ArrowUp className="h-3.5 w-3.5" strokeWidth={2} />
+              )}
+              {lastGuess.direction === 'lower' && (
+                <ArrowDown className="h-3.5 w-3.5" strokeWidth={2} />
+              )}
+              {lastGuess.direction === 'hit' && (
+                <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+              )}
+              <span>
+                {lastGuess.direction === 'hit'
+                  ? 'Hit'
+                  : `${lastGuess.direction === 'higher' ? 'Higher' : 'Lower'} · ${lastGuess.temp}`}
+              </span>
             </div>
-          );
-        })}
+          </>
+        ) : (
+          <span className="text-ink-faint w-full text-center">
+            Drag the right dial or type degrees, then guess
+          </span>
+        )}
       </div>
 
       {/* Input / Next Round Bar */}
       {phase === 'playing' ? (
-        <div className="w-full flex flex-col gap-2.5">
-          <div className="w-full flex items-center gap-2">
-            <div className="relative flex-1">
-              <input
-                ref={inputRef}
-                type="number"
-                min={1}
-                max={359}
-                inputMode="numeric"
-                value={inputVal}
-                onChange={(e) => setInputVal(e.target.value)}
-                aria-label="Guess angle in degrees (1 to 359)"
-                className="w-full h-9 pl-3.5 pr-8 rounded-lg border border-line bg-surface text-ink-strong font-mono tabular-nums text-sm font-semibold focus:outline-none focus:border-line-focus"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-ink-subtle pointer-events-none">
-                °
-              </span>
-            </div>
-
-            <Button
-              variant="primary"
-              size="md"
-              className="h-9 rounded-lg px-4"
-              onClick={submitGuess}
-            >
-              Guess
-            </Button>
+        <div className="w-full flex items-center gap-2">
+          <div className="relative flex-1">
+            <input
+              ref={inputRef}
+              type="number"
+              min={1}
+              max={359}
+              inputMode="numeric"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+              aria-label="Guess angle in degrees (1 to 359)"
+              className="w-full h-9 pl-3.5 pr-8 rounded-lg border border-line bg-surface text-ink-strong font-mono tabular-nums text-sm font-semibold focus:outline-none focus:border-line-focus"
+            />
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-ink-subtle pointer-events-none">
+              °
+            </span>
           </div>
 
-          <input
-            type="range"
-            min={1}
-            max={359}
-            value={sliderNum}
-            onChange={(e) => setInputVal(e.target.value)}
-            aria-label="Adjust angle guess"
-            className="arcade-slider w-full"
-          />
+          <Button
+            variant="primary"
+            size="md"
+            className="h-9 rounded-lg px-4"
+            onClick={submitGuess}
+          >
+            Guess
+          </Button>
         </div>
       ) : (
         <div className="w-full flex items-center justify-between gap-3 pt-0.5">
           <div className="text-xs text-ink-secondary font-mono tabular-nums">
-            {phase === 'won' && lastGuess ? (
+            {lastGuess ? (
               <span>
-                Target {round.target}° · Δ {Math.abs(lastGuess.value - round.target)}°
+                Target {round.target}° · Δ {Math.abs(lastGuess.value - round.target)}° · {guesses.length}{' '}
+                {guesses.length === 1 ? 'try' : 'tries'}
               </span>
             ) : (
               <span>Target {round.target}°</span>
@@ -464,22 +587,13 @@ export function AngleGame({
             variant="primary"
             size="md"
             className="h-9 rounded-lg px-4"
-            onClick={() => startNextRound(phase === 'lost')}
+            onClick={() => startNextRound(false)}
           >
-            <span>{phase === 'won' ? 'Next Angle' : 'Play Again'}</span>
+            <span>Next Angle</span>
             <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
           </Button>
         </div>
       )}
-
-      <GameEndModal
-        open={endModalOpen && phase === 'lost'}
-        outcome="lost"
-        title="Out of Guesses"
-        metric={`Target ${round.target}° · Streak ${streak}`}
-        onClose={() => setEndModalOpen(false)}
-        onRestart={() => startNextRound(true)}
-      />
     </div>
   );
 }

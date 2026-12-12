@@ -99,135 +99,237 @@ function generateFullTangoBoard(n: number): TangoVal[][] {
   );
 }
 
-function countTangoSolutions(puzzle: TangoPuzzle): number {
-  const { n, givens, hClues, vClues } = puzzle;
+function propagateTango(puzzle: TangoPuzzle, st: TangoVal[][]): boolean {
+  const { n, hClues, vClues } = puzzle;
   const half = n / 2;
-  const initial = givens.map((row) => [...row]);
+  let changed = true;
 
-  const propagate = (st: TangoVal[][]): boolean => {
-    let changed = true;
-    while (changed) {
-      changed = false;
+  while (changed) {
+    changed = false;
 
-      // 1. Edge clues (= and x)
-      for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n - 1; c++) {
-          const clue = hClues[r][c];
-          if (!clue) continue;
-          const a = st[r][c];
-          const b = st[r][c + 1];
-          if (a !== 0 && b !== 0) {
-            if (clue === '=' && a !== b) return false;
-            if (clue === 'x' && a === b) return false;
-          } else if (a !== 0 && b === 0) {
-            st[r][c + 1] = clue === '=' ? a : a === 1 ? 2 : 1;
+    // 1. Edge clues (= and x)
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n - 1; c++) {
+        const clue = hClues[r][c];
+        if (!clue) continue;
+        const a = st[r][c];
+        const b = st[r][c + 1];
+        if (a !== 0 && b !== 0) {
+          if (clue === '=' && a !== b) return false;
+          if (clue === 'x' && a === b) return false;
+        } else if (a !== 0 && b === 0) {
+          st[r][c + 1] = clue === '=' ? a : a === 1 ? 2 : 1;
+          changed = true;
+        } else if (b !== 0 && a === 0) {
+          st[r][c] = clue === '=' ? b : b === 1 ? 2 : 1;
+          changed = true;
+        }
+      }
+    }
+
+    for (let r = 0; r < n - 1; r++) {
+      for (let c = 0; c < n; c++) {
+        const clue = vClues[r][c];
+        if (!clue) continue;
+        const a = st[r][c];
+        const b = st[r + 1][c];
+        if (a !== 0 && b !== 0) {
+          if (clue === '=' && a !== b) return false;
+          if (clue === 'x' && a === b) return false;
+        } else if (a !== 0 && b === 0) {
+          st[r + 1][c] = clue === '=' ? a : a === 1 ? 2 : 1;
+          changed = true;
+        } else if (b !== 0 && a === 0) {
+          st[r][c] = clue === '=' ? b : b === 1 ? 2 : 1;
+          changed = true;
+        }
+      }
+    }
+
+    // 2. Row rules: no 3-in-a-row, sandwich, balance, and (= / x) pair balance
+    for (let r = 0; r < n; r++) {
+      let c1 = 0;
+      let c2 = 0;
+      for (let c = 0; c < n; c++) {
+        if (st[r][c] === 1) c1++;
+        else if (st[r][c] === 2) c2++;
+
+        if (c <= n - 3) {
+          const x = st[r][c];
+          const y = st[r][c + 1];
+          const z = st[r][c + 2];
+          if (x !== 0 && x === y && y === z) return false;
+          if (x !== 0 && x === y && z === 0) {
+            st[r][c + 2] = x === 1 ? 2 : 1;
             changed = true;
-          } else if (b !== 0 && a === 0) {
-            st[r][c] = clue === '=' ? b : b === 1 ? 2 : 1;
+          } else if (y !== 0 && y === z && x === 0) {
+            st[r][c] = y === 1 ? 2 : 1;
+            changed = true;
+          } else if (x !== 0 && x === z && y === 0) {
+            st[r][c + 1] = x === 1 ? 2 : 1;
+            changed = true;
+          }
+        }
+      }
+      if (c1 > half || c2 > half) return false;
+
+      if (c1 === half) {
+        for (let c = 0; c < n; c++) {
+          if (st[r][c] === 0) {
+            st[r][c] = 2;
+            changed = true;
+          }
+        }
+      }
+      if (c2 === half) {
+        for (let c = 0; c < n; c++) {
+          if (st[r][c] === 0) {
+            st[r][c] = 1;
+            changed = true;
+          }
+        }
+      }
+
+      // Adjacent '=' pair when only 1 of a symbol remains
+      for (let c = 0; c < n - 1; c++) {
+        if (hClues[r][c] === '=' && st[r][c] === 0 && st[r][c + 1] === 0) {
+          if (c1 === half - 1 && c2 === half - 1) return false;
+          if (c1 === half - 1) {
+            st[r][c] = 2;
+            st[r][c + 1] = 2;
+            changed = true;
+          } else if (c2 === half - 1) {
+            st[r][c] = 1;
+            st[r][c + 1] = 1;
+            changed = true;
+          }
+        }
+      }
+
+      // Disjoint 'x' pairs consume 1 Sun + 1 Moon each
+      const inXPair = Array<boolean>(n).fill(false);
+      let xPairCount = 0;
+      for (let c = 0; c < n - 1; c++) {
+        if (
+          hClues[r][c] === 'x' &&
+          st[r][c] === 0 &&
+          st[r][c + 1] === 0 &&
+          !inXPair[c] &&
+          !inXPair[c + 1]
+        ) {
+          inXPair[c] = true;
+          inXPair[c + 1] = true;
+          xPairCount++;
+        }
+      }
+      if (xPairCount > 0) {
+        if (c1 + xPairCount > half || c2 + xPairCount > half) return false;
+        if (c1 + xPairCount === half) {
+          for (let c = 0; c < n; c++) {
+            if (st[r][c] === 0 && !inXPair[c]) {
+              st[r][c] = 2;
+              changed = true;
+            }
+          }
+        }
+        if (c2 + xPairCount === half) {
+          for (let c = 0; c < n; c++) {
+            if (st[r][c] === 0 && !inXPair[c]) {
+              st[r][c] = 1;
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Column rules: no 3-in-a-row, sandwich, balance, and (= / x) pair balance
+    for (let c = 0; c < n; c++) {
+      let c1 = 0;
+      let c2 = 0;
+      for (let r = 0; r < n; r++) {
+        if (st[r][c] === 1) c1++;
+        else if (st[r][c] === 2) c2++;
+
+        if (r <= n - 3) {
+          const x = st[r][c];
+          const y = st[r + 1][c];
+          const z = st[r + 2][c];
+          if (x !== 0 && x === y && y === z) return false;
+          if (x !== 0 && x === y && z === 0) {
+            st[r + 2][c] = x === 1 ? 2 : 1;
+            changed = true;
+          } else if (y !== 0 && y === z && x === 0) {
+            st[r][c] = y === 1 ? 2 : 1;
+            changed = true;
+          } else if (x !== 0 && x === z && y === 0) {
+            st[r + 1][c] = x === 1 ? 2 : 1;
+            changed = true;
+          }
+        }
+      }
+      if (c1 > half || c2 > half) return false;
+
+      if (c1 === half) {
+        for (let r = 0; r < n; r++) {
+          if (st[r][c] === 0) {
+            st[r][c] = 2;
+            changed = true;
+          }
+        }
+      }
+      if (c2 === half) {
+        for (let r = 0; r < n; r++) {
+          if (st[r][c] === 0) {
+            st[r][c] = 1;
             changed = true;
           }
         }
       }
 
       for (let r = 0; r < n - 1; r++) {
-        for (let c = 0; c < n; c++) {
-          const clue = vClues[r][c];
-          if (!clue) continue;
-          const a = st[r][c];
-          const b = st[r + 1][c];
-          if (a !== 0 && b !== 0) {
-            if (clue === '=' && a !== b) return false;
-            if (clue === 'x' && a === b) return false;
-          } else if (a !== 0 && b === 0) {
-            st[r + 1][c] = clue === '=' ? a : a === 1 ? 2 : 1;
+        if (vClues[r][c] === '=' && st[r][c] === 0 && st[r + 1][c] === 0) {
+          if (c1 === half - 1 && c2 === half - 1) return false;
+          if (c1 === half - 1) {
+            st[r][c] = 2;
+            st[r + 1][c] = 2;
             changed = true;
-          } else if (b !== 0 && a === 0) {
-            st[r][c] = clue === '=' ? b : b === 1 ? 2 : 1;
+          } else if (c2 === half - 1) {
+            st[r][c] = 1;
+            st[r + 1][c] = 1;
             changed = true;
           }
         }
       }
 
-      // 2. No 3-in-a-row & adjacent pairs & sandwich (A _ A)
-      for (let r = 0; r < n; r++) {
-        let c1 = 0;
-        let c2 = 0;
-        for (let c = 0; c < n; c++) {
-          if (st[r][c] === 1) c1++;
-          else if (st[r][c] === 2) c2++;
-
-          if (c <= n - 3) {
-            const x = st[r][c];
-            const y = st[r][c + 1];
-            const z = st[r][c + 2];
-            if (x !== 0 && x === y && y === z) return false;
-            if (x !== 0 && x === y && z === 0) {
-              st[r][c + 2] = x === 1 ? 2 : 1;
-              changed = true;
-            } else if (y !== 0 && y === z && x === 0) {
-              st[r][c] = y === 1 ? 2 : 1;
-              changed = true;
-            } else if (x !== 0 && x === z && y === 0) {
-              st[r][c + 1] = x === 1 ? 2 : 1;
-              changed = true;
-            }
-          }
-        }
-        if (c1 > half || c2 > half) return false;
-        if (c1 === half) {
-          for (let c = 0; c < n; c++) {
-            if (st[r][c] === 0) {
-              st[r][c] = 2;
-              changed = true;
-            }
-          }
-        }
-        if (c2 === half) {
-          for (let c = 0; c < n; c++) {
-            if (st[r][c] === 0) {
-              st[r][c] = 1;
-              changed = true;
-            }
-          }
+      const inXPair = Array<boolean>(n).fill(false);
+      let xPairCount = 0;
+      for (let r = 0; r < n - 1; r++) {
+        if (
+          vClues[r][c] === 'x' &&
+          st[r][c] === 0 &&
+          st[r + 1][c] === 0 &&
+          !inXPair[r] &&
+          !inXPair[r + 1]
+        ) {
+          inXPair[r] = true;
+          inXPair[r + 1] = true;
+          xPairCount++;
         }
       }
-
-      for (let c = 0; c < n; c++) {
-        let c1 = 0;
-        let c2 = 0;
-        for (let r = 0; r < n; r++) {
-          if (st[r][c] === 1) c1++;
-          else if (st[r][c] === 2) c2++;
-
-          if (r <= n - 3) {
-            const x = st[r][c];
-            const y = st[r + 1][c];
-            const z = st[r + 2][c];
-            if (x !== 0 && x === y && y === z) return false;
-            if (x !== 0 && x === y && z === 0) {
-              st[r + 2][c] = x === 1 ? 2 : 1;
-              changed = true;
-            } else if (y !== 0 && y === z && x === 0) {
-              st[r][c] = y === 1 ? 2 : 1;
-              changed = true;
-            } else if (x !== 0 && x === z && y === 0) {
-              st[r + 1][c] = x === 1 ? 2 : 1;
-              changed = true;
-            }
-          }
-        }
-        if (c1 > half || c2 > half) return false;
-        if (c1 === half) {
+      if (xPairCount > 0) {
+        if (c1 + xPairCount > half || c2 + xPairCount > half) return false;
+        if (c1 + xPairCount === half) {
           for (let r = 0; r < n; r++) {
-            if (st[r][c] === 0) {
+            if (st[r][c] === 0 && !inXPair[r]) {
               st[r][c] = 2;
               changed = true;
             }
           }
         }
-        if (c2 === half) {
+        if (c2 + xPairCount === half) {
           for (let r = 0; r < n; r++) {
-            if (st[r][c] === 0) {
+            if (st[r][c] === 0 && !inXPair[r]) {
               st[r][c] = 1;
               changed = true;
             }
@@ -235,45 +337,19 @@ function countTangoSolutions(puzzle: TangoPuzzle): number {
         }
       }
     }
-    return true;
-  };
+  }
+  return true;
+}
 
-  if (!propagate(initial)) return 0;
-
-  let sols = 0;
-  let nodes = 0;
-  const MAX_NODES = 2500;
-
-  const dfs = (st: TangoVal[][]) => {
-    if (sols >= 2 || nodes++ > MAX_NODES) return;
-
-    let ur = -1;
-    let uc = -1;
-    for (let r = 0; r < n && ur === -1; r++) {
-      for (let c = 0; c < n; c++) {
-        if (st[r][c] === 0) {
-          ur = r;
-          uc = c;
-          break;
-        }
-      }
+function solveTangoByLogic(puzzle: TangoPuzzle): boolean {
+  const st = puzzle.givens.map((row) => [...row]);
+  if (!propagateTango(puzzle, st)) return false;
+  for (let r = 0; r < puzzle.n; r++) {
+    for (let c = 0; c < puzzle.n; c++) {
+      if (st[r][c] === 0) return false;
     }
-    if (ur === -1) {
-      sols++;
-      return;
-    }
-
-    for (const val of [1, 2] as const) {
-      const copy = st.map((row) => [...row]);
-      copy[ur][uc] = val;
-      if (propagate(copy)) dfs(copy);
-      if (sols >= 2 || nodes > MAX_NODES) break;
-    }
-  };
-
-  dfs(initial);
-  if (nodes > MAX_NODES) return 2;
-  return sols;
+  }
+  return evaluateTango(puzzle, st).solved;
 }
 
 function generateTangoPuzzle(n: number): TangoPuzzle {
@@ -298,11 +374,11 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
     Array<TangoVal>(n).fill(0)
   );
 
-  // Seed with ~30% edge clues and ~22% cell givens
+  // Seed with ~32% edge clues and ~22% cell givens
   const shuffledH = shuffle(allH);
   const shuffledV = shuffle(allV);
-  const hSeed = Math.floor(shuffledH.length * 0.3);
-  const vSeed = Math.floor(shuffledV.length * 0.3);
+  const hSeed = Math.floor(shuffledH.length * 0.32);
+  const vSeed = Math.floor(shuffledV.length * 0.32);
 
   for (let i = 0; i < hSeed; i++) {
     const [r, c] = shuffledH[i];
@@ -324,12 +400,14 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
 
   const puzzle: TangoPuzzle = { n, givens, hClues, vClues };
 
-  // Add clues until unique
-  let guard = 0;
-  while (countTangoSolutions(puzzle) !== 1 && guard++ < n * n * 2) {
-    // Prefer adding edge clues before revealing cell givens
+  // Add clues/givens until guaranteed solvable by pure logic (which also ensures uniqueness)
+  let hIdx = hSeed;
+  let vIdx = vSeed;
+  let cIdx = givenSeed;
+  while (!solveTangoByLogic(puzzle)) {
     let added = false;
-    for (const [r, c] of shuffledH) {
+    while (hIdx < shuffledH.length) {
+      const [r, c] = shuffledH[hIdx++];
       if (hClues[r][c] === null && givens[r][c] === 0 && givens[r][c + 1] === 0) {
         hClues[r][c] = sol[r][c] === sol[r][c + 1] ? '=' : 'x';
         added = true;
@@ -337,7 +415,8 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
       }
     }
     if (!added) {
-      for (const [r, c] of shuffledV) {
+      while (vIdx < shuffledV.length) {
+        const [r, c] = shuffledV[vIdx++];
         if (vClues[r][c] === null && givens[r][c] === 0 && givens[r + 1][c] === 0) {
           vClues[r][c] = sol[r][c] === sol[r + 1][c] ? '=' : 'x';
           added = true;
@@ -346,7 +425,8 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
       }
     }
     if (!added) {
-      for (const [r, c] of allCells) {
+      while (cIdx < allCells.length) {
+        const [r, c] = allCells[cIdx++];
         if (givens[r][c] === 0) {
           givens[r][c] = sol[r][c];
           added = true;
@@ -357,12 +437,12 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
     if (!added) break;
   }
 
-  // Prune redundant cell givens first, then redundant edge clues, preserving uniqueness
+  // Prune redundant cell givens first, then redundant edge clues, preserving pure-logic solvability
   for (const [r, c] of allCells) {
     if (givens[r][c] === 0) continue;
     const prev = givens[r][c];
     givens[r][c] = 0;
-    if (countTangoSolutions(puzzle) !== 1) {
+    if (!solveTangoByLogic(puzzle)) {
       givens[r][c] = prev;
     }
   }
@@ -371,7 +451,7 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
     if (hClues[r][c] === null) continue;
     const prev = hClues[r][c];
     hClues[r][c] = null;
-    if (countTangoSolutions(puzzle) !== 1) {
+    if (!solveTangoByLogic(puzzle)) {
       hClues[r][c] = prev;
     }
   }
@@ -380,7 +460,7 @@ function generateTangoPuzzle(n: number): TangoPuzzle {
     if (vClues[r][c] === null) continue;
     const prev = vClues[r][c];
     vClues[r][c] = null;
-    if (countTangoSolutions(puzzle) !== 1) {
+    if (!solveTangoByLogic(puzzle)) {
       vClues[r][c] = prev;
     }
   }

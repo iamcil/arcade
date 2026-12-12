@@ -48,7 +48,7 @@ const RAW_ARCADE_GAMES: Array<{
     id: 'angle',
     label: 'Angle',
     category: 'Arcade',
-    summary: 'Estimate the marked angle (1°–359°) within 5° in up to 4 guesses. Use higher/lower and proximity feedback to extend your streak.',
+    summary: 'Drag the angle dial (or enter degrees) to estimate the target angle within 5°. Use higher/lower and proximity feedback to hit the target and extend your streak.',
   },
   {
     id: 'breakout',
